@@ -2,7 +2,11 @@
 // it is not verified. It is kept for the owner and never shown to a voter or put in the analysis exports.
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
+import { attemptKey, signupKey } from "../../src/worker/auth";
+import type { Env } from "../../src/worker/env";
 import { admin, call, getBatch, json, mockOutbound, openNewRound, quorum, sessionCookie, turnstileWill, voteN, voter } from "./helpers";
+
+const DEFAULT_IP = "203.0.113.7"; // what call() sends as cf-connecting-ip when a test names none
 
 async function link(): Promise<{ id: string; word: string; link: string }> {
   return json(admin("/admin/api/join-links", { body: {} }));
@@ -12,9 +16,12 @@ const join = (word: string, over: Record<string, unknown> = {}, ip?: string) =>
 const row = (email: string) => env.DB.prepare("SELECT id, role, label, email, name, join_link_id, revoked_at FROM voters WHERE email = ?").bind(email).first<Record<string, string | null>>();
 
 describe("email sign-up", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     mockOutbound();
     turnstileWill(true);
+    // The tests in this file share a database and all sign up from one address; each starts with the day's counts
+    // empty, so the sign-up limit (signup-throttle.test.ts) does not carry from one test into the next.
+    await env.DB.prepare("DELETE FROM attempts").run();
   });
 
   it("signs up an adult with an address, an optional name and a chosen role, and they can vote at once", async () => {
@@ -102,15 +109,20 @@ describe("email sign-up", () => {
 
   it("asks for the email first: a known address is signed in, a new one is asked for the rest and nothing is stored yet", async () => {
     const l = await link();
-    const before = await env.DB.prepare("SELECT COALESCE(SUM(count), 0) AS n FROM attempts").first<{ n: number }>();
-    // A new address with no role: no voter, no session, and not a wrong attempt.
+    const count = async (key: string) => (await env.DB.prepare("SELECT COALESCE(SUM(count), 0) AS n FROM attempts WHERE key_hash = ?").bind(key).first<{ n: number }>())!.n;
+    const wrongKey = await attemptKey(env as unknown as Env, DEFAULT_IP);
+    const newKey = await signupKey(env as unknown as Env, DEFAULT_IP);
+    const [wrongBefore, newBefore] = [await count(wrongKey), await count(newKey)];
+    // A new address with no role: no voter, no session, and not a wrong attempt. It is counted as a new address for
+    // this network (owner decision, 9 Dec 2026), since the answer tells the asker the address is not on file.
     const first = await call("/api/join", { body: { word: l.word, email: "new.person@example.org", turnstileToken: "tok" } });
     expect(first.status).toBe(200);
     expect(await first.json()).toEqual({ ok: true, needProfile: true });
     expect(first.headers.get("set-cookie")).toBeNull();
     expect(await row("new.person@example.org")).toBeNull();
     for (const role of [null, ""]) expect(await (await join(l.word, { email: "new.person@example.org", role })).json()).toMatchObject({ needProfile: true });
-    expect((await env.DB.prepare("SELECT COALESCE(SUM(count), 0) AS n FROM attempts").first<{ n: number }>())!.n).toBe(before!.n);
+    expect(await count(wrongKey)).toBe(wrongBefore);
+    expect(await count(newKey)).toBe(newBefore + 3);
     // The second step, with a role, signs them up.
     const second = await join(l.word, { email: "new.person@example.org", role: "alumni", name: "New Person" });
     expect(await second.json()).toEqual({ ok: true, created: true });

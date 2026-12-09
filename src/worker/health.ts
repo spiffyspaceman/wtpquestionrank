@@ -178,6 +178,19 @@ export async function studyHealth(db: D1Database, round: RoundRow) {
     )
     .bind(round.id)
     .first<{ batches: number; pairs: number }>();
+  // New email sign-ups by link and day over the last 14 days, site-wide (owner decision, 9 Dec 2026): a burst on one
+  // link is the sign that it has spread further than meant, and should be closed. Counts only, never an address.
+  const since = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
+  const signups = await db
+    .prepare(
+      `SELECT l.created_at AS link_made, l.closed_at AS link_closed, substr(u.created_at, 1, 10) AS day, count(*) AS n,
+              sum(u.revoked_at IS NOT NULL) AS revoked
+         FROM voters u JOIN join_links l ON l.id = u.join_link_id
+        WHERE u.created_at >= ?
+        GROUP BY l.id, day ORDER BY day DESC, l.created_at DESC`,
+    )
+    .bind(since)
+    .all<{ link_made: string; link_closed: string | null; day: string; n: number; revoked: number }>();
   const sum = (f: (r: { cross_unit: number; cross_level: number }) => boolean) => crossRows.results.filter(f).reduce((s, r) => s + r.n, 0);
 
   return {
@@ -204,6 +217,7 @@ export async function studyHealth(db: D1Database, round: RoundRow) {
     },
     round: { id: round.id, name: round.name, state: round.state, itemSetId: round.item_set_id, staged: round.staged === 1 },
     corrections: { rows: corrected?.rows ?? 0, winnerChanged: corrected?.votes ?? 0 },
+    signups: { since, perLinkDay: signups.results },
     gate: {
       ...GATE,
       countedAdultRaters,

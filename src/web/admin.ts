@@ -590,6 +590,7 @@ interface Health {
     adultVotesToThreshold: number;
   };
   corrections: { rows: number; winnerChanged: number };
+  signups: { since: string; perLinkDay: { link_made: string; link_closed: string | null; day: string; n: number; revoked: number }[] };
   scale: { adultComparisons: number; crossUnit: number; crossLevel: number; perUnit: { unit: number; games: number }[]; sliceVotes: number; sliceVoters: number; bridgeVotes: number; endedBatches: number; endedPairs: number };
   gate: {
     MIN_ADULT_RATERS: number;
@@ -699,6 +700,20 @@ async function loadHealth(): Promise<void> {
     `${sc.bridgeVotes} of them on bridge pairs (one question from the chosen units, one from outside). ` +
     `Batches ended early by a change of set: ${sc.endedBatches}, leaving ${sc.endedPairs} ${sc.endedPairs === 1 ? "pair" : "pairs"} unanswered.`;
   table($<HTMLTableElement>("#perUnit"), ["Unit", "Adult comparisons involving it"], sc.perUnit.map((u) => [`Unit ${u.unit}`, u.games]), [1]);
+  // New sign-ups by link and day, every link, last 14 days (owner decision, 9 Dec 2026). One network may make
+  // MAX_SIGNUPS_PER_DAY new-address requests a day; a burst here on one link means it has spread: close it.
+  const su = h.signups.perLinkDay;
+  const total = su.reduce((s, x) => s + x.n, 0);
+  $("#signupsLine").textContent = total
+    ? `${total} new ${total === 1 ? "voter" : "voters"} signed up by email since ${h.signups.since} (UTC), over all links. A burst on one link means it has spread further than meant: close it under Email sign-up.`
+    : `No email sign-ups since ${h.signups.since} (UTC).`;
+  show($("#signups"), su.length > 0);
+  table(
+    $<HTMLTableElement>("#signups"),
+    ["Day (UTC)", "Link made", "Link", "New voters", "Since revoked"],
+    su.map((x) => [x.day, fmtDate(x.link_made), x.link_closed ? "closed" : "open", x.n, x.revoked]),
+    [3, 4],
+  );
   $("#reasonsLine").textContent = r.votes
     ? `${r.votesWithReason} of ${r.votes} first-presentation votes (${pct(r.votesWithReason / r.votes)}) carry at least one reason.`
     : "No votes yet.";

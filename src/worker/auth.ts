@@ -7,6 +7,12 @@ import { hmacHex, nowIso, randomId, sha256Hex, utcDay } from "./util";
 export const SESSION_COOKIE = "__Host-wtpqr";
 export const SESSION_DAYS = 90;
 export const MAX_WRONG_CODES_PER_DAY = 10;
+/**
+ * New email sign-ups one network may make in a UTC day (owner decision, 9 Dec 2026). A new address counts once when
+ * it is first typed (the page then asks for a role) and once when the sign-up completes, so 20 is about ten people.
+ * Signing in with an address already on file counts nothing.
+ */
+export const MAX_SIGNUPS_PER_DAY = 20;
 
 // Crockford base32: no I, L, O, U, so codes read aloud cleanly.
 const CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -53,17 +59,44 @@ export async function codeHash(env: Env, raw: string): Promise<string> {
   return hmacHex(pepper(env), "code:" + normalizeCode(raw));
 }
 
-/** SHA-256 of a daily salt plus the client IP. The salt is derived from the pepper, so nothing raw is stored. */
-export async function attemptKey(env: Env, ip: string, day = utcDay()): Promise<string> {
-  const salt = await hmacHex(pepper(env), "attempt-salt:" + day);
-  return sha256Hex(salt + "|" + ip);
+/**
+ * The network an address stands for in the throttles: an IPv4 address as it is, an IPv6 address by its first 64
+ * bits (owner decision, 9 Dec 2026). One home or phone connection is given a whole /64, so counting each IPv6 address
+ * on its own would give one person billions of allowances.
+ */
+export function network(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const [head, tail, extra] = ip.toLowerCase().split("::");
+  if (extra !== undefined) return ip;
+  const parts = (x: string | undefined) => (x ? x.split(":") : []);
+  // An IPv4 tail (::ffff:1.2.3.4) fills two groups; only the first four groups are kept, so its value does not matter.
+  const width = (xs: string[]) => xs.reduce((n, g) => n + (g.includes(".") ? 2 : 1), 0);
+  const h = parts(head), t = parts(tail);
+  const groups = tail === undefined ? h : [...h, ...Array(Math.max(0, 8 - width(h) - width(t))).fill("0"), ...t];
+  const first = groups.slice(0, 4);
+  if (first.length < 4 || !first.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return ip;
+  return first.map((g) => parseInt(g, 16).toString(16)).join(":") + "::/64";
 }
 
+/** SHA-256 of a daily salt plus the client's network. The salt is derived from the pepper, so nothing raw is stored. */
+export async function attemptKey(env: Env, ip: string, day = utcDay()): Promise<string> {
+  const salt = await hmacHex(pepper(env), "attempt-salt:" + day);
+  return sha256Hex(salt + "|" + network(ip));
+}
+
+/** The key for the sign-up count: the same network and day as attemptKey, kept apart from wrong codes. */
+export async function signupKey(env: Env, ip: string, day = utcDay()): Promise<string> {
+  const salt = await hmacHex(pepper(env), "attempt-salt:" + day);
+  return sha256Hex(salt + "|signup|" + network(ip));
+}
+
+/** How many times this key was counted today: wrong codes or links under attemptKey, sign-ups under signupKey. */
 export async function wrongCodeCount(db: D1Database, key: string, day = utcDay()): Promise<number> {
   const r = await db.prepare("SELECT count FROM attempts WHERE key_hash = ? AND day = ?").bind(key, day).first<{ count: number }>();
   return r?.count ?? 0;
 }
 
+/** Count one more for this key today (and drop counts older than two days). */
 export async function recordWrongCode(db: D1Database, key: string, day = utcDay()): Promise<void> {
   const cutoff = utcDay(new Date(Date.now() - 2 * 86_400_000));
   await db.batch([

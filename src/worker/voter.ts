@@ -11,8 +11,10 @@ import {
   createSession,
   endSession,
   inviteCode,
+  MAX_SIGNUPS_PER_DAY,
   MAX_WRONG_CODES_PER_DAY,
   recordWrongCode,
+  signupKey,
   requireVoter,
   wrongCodeCount,
 } from "./auth";
@@ -150,6 +152,11 @@ voterApi.post("/join", async (c) => {
   const key = await attemptKey(c.env, ip);
   if ((await wrongCodeCount(db, key)) >= MAX_WRONG_CODES_PER_DAY)
     return c.json({ error: "too_many_attempts", message: "Too many attempts today. Try again tomorrow." }, 429);
+  // New addresses from one network are counted (owner decision, 9 Dec 2026): without a count, anyone holding a link
+  // could ask about address after address ("is this one on file?") or make voter after voter.
+  const sKey = await signupKey(c.env, ip);
+  if ((await wrongCodeCount(db, sKey)) >= MAX_SIGNUPS_PER_DAY)
+    return c.json({ error: "too_many_signups", message: "Too many sign-ups from this network today. Try again tomorrow." }, 429);
   if (!(await verifyTurnstile(c.env, token, ip === "unknown" ? undefined : ip)))
     return c.json({ error: "turnstile_failed", message: "The check did not pass. Reload the page and try again." }, 403);
 
@@ -160,6 +167,8 @@ voterApi.post("/join", async (c) => {
   }
   const known = async () => db.prepare("SELECT id, revoked_at FROM voters WHERE email = ?").bind(email).first<{ id: string; revoked_at: string | null }>();
   let voter = await known();
+  // Each answer below tells the asker that the address is not on file, so each is counted for this network.
+  if (!voter) await recordWrongCode(db, sKey);
   // A closed link takes no new sign-ups; someone who signed up before it closed still gets in.
   if (!voter && link.closed_at) return c.json({ error: "link_closed", message: "This sign-up link is closed. Ask for a new one." }, 403);
   // A new address with no role yet: nothing is stored and nobody is signed in; the page now asks for the rest.
