@@ -225,12 +225,17 @@ voterApi.post("/signout", async (c) => {
 // ---------- session required ----------
 
 async function meState(db: D1Database, voter: VoterRow) {
-  const votes = await firstVoteCount(db, voter.id);
-  const isOpen = (await openRounds(db)).length > 0;
-  // With no round open: has voting yet to open (a round is waiting as a draft), or has it ended?
-  const waiting = isOpen ? null : await db.prepare("SELECT 1 FROM rounds WHERE state = 'draft' LIMIT 1").first();
-  // A batch left part-way (closed tab, other device): how much of it is still waiting, so the home page can offer it.
-  const open = isOpen ? await unfinishedPairs(db, voter.id) : null;
+  // Independent reads, sent together. With no round open: has voting yet to open (a round is waiting as a draft), or
+  // has it ended? And a batch left part-way (closed tab, other device): how much of it is still waiting, so the home
+  // page can offer it (unfinishedPairs looks only at open rounds, so it finds nothing when none is open).
+  const [votes, rounds, waiting, left] = await Promise.all([
+    firstVoteCount(db, voter.id),
+    openRounds(db),
+    db.prepare("SELECT 1 FROM rounds WHERE state = 'draft' LIMIT 1").first(),
+    unfinishedPairs(db, voter.id),
+  ]);
+  const isOpen = rounds.length > 0;
+  const open = isOpen ? left : null;
   return {
     role: ROLE_NAMES[voter.role] ?? voter.role,
     votes,
@@ -491,6 +496,8 @@ interface PairContext {
   item_set_id: string;
   state: string;
   set_aside: number;
+  /** The voter's last vote or skip in this batch, if any. */
+  last_answer_at: string | null;
   /** 1 when a change of set ended the pair's batch. */
   ended: number;
 }
@@ -498,18 +505,28 @@ interface PairContext {
 /** Look up a pair for this voter. Returns an error response tag when it may not be answered. */
 async function pairFor(db: D1Database, pairId: unknown, voterId: string) {
   if (typeof pairId !== "string" || pairId.length > 64) return { error: "bad_request" as const };
+  // One read: the pair, whether this voter has answered the same pair already (a vote or skip of it, in any batch of
+  // the round), and the time of the voter's last answer in this batch (for server_ms).
   const p = await db
     .prepare(
       `SELECT bp.id, bp.batch_id, bp.left_q, bp.right_q, bp.is_repeat, bp.issued_at,
               b.voter_id, b.round_id, r.item_set_id, r.state, b.ended_at IS NOT NULL AS ended,
               b.ended_at IS NOT NULL
                 AND NOT EXISTS (SELECT 1 FROM votes v WHERE v.batch_pair_id = bp.id)
-                AND NOT EXISTS (SELECT 1 FROM skips s WHERE s.batch_pair_id = bp.id) AS set_aside
+                AND NOT EXISTS (SELECT 1 FROM skips s WHERE s.batch_pair_id = bp.id) AS set_aside,
+              EXISTS (SELECT 1 FROM votes v WHERE v.round_id = b.round_id AND v.voter_id = ?2
+                        AND v.item_lo = MIN(bp.left_q, bp.right_q) AND v.item_hi = MAX(bp.left_q, bp.right_q) AND v.is_repeat = bp.is_repeat)
+                OR EXISTS (SELECT 1 FROM skips s WHERE s.round_id = b.round_id AND s.voter_id = ?2
+                        AND s.item_lo = MIN(bp.left_q, bp.right_q) AND s.item_hi = MAX(bp.left_q, bp.right_q) AND s.is_repeat = bp.is_repeat) AS answered,
+              (SELECT MAX(t) FROM (
+                 SELECT v.created_at AS t FROM votes v JOIN batch_pairs x ON x.id = v.batch_pair_id WHERE x.batch_id = bp.batch_id
+                 UNION ALL
+                 SELECT s.created_at AS t FROM skips s JOIN batch_pairs x ON x.id = s.batch_pair_id WHERE x.batch_id = bp.batch_id)) AS last_answer_at
          FROM batch_pairs bp JOIN batches b ON b.id = bp.batch_id JOIN rounds r ON r.id = b.round_id
-        WHERE bp.id = ?`,
+        WHERE bp.id = ?1`,
     )
-    .bind(pairId)
-    .first<PairContext>();
+    .bind(pairId, voterId)
+    .first<PairContext & { answered: number }>();
   if (!p || p.voter_id !== voterId) return { error: "unknown_pair" as const };
   if (p.state !== "open") return { error: "round_not_open" as const };
   // A pair left unanswered when a change of set ended its batch is closed: it may come back in a later batch, and an
@@ -517,53 +534,37 @@ async function pairFor(db: D1Database, pairId: unknown, voterId: string) {
   if (p.set_aside) return { error: "batch_ended" as const };
   const lo = p.left_q < p.right_q ? p.left_q : p.right_q;
   const hi = p.left_q < p.right_q ? p.right_q : p.left_q;
-  const answered = await db
-    .prepare(
-      `SELECT 1 FROM votes WHERE round_id = ?1 AND voter_id = ?2 AND item_lo = ?3 AND item_hi = ?4 AND is_repeat = ?5
-       UNION ALL
-       SELECT 1 FROM skips WHERE round_id = ?1 AND voter_id = ?2 AND item_lo = ?3 AND item_hi = ?4 AND is_repeat = ?5
-       LIMIT 1`,
-    )
-    .bind(p.round_id, voterId, lo, hi, p.is_repeat)
-    .first();
-  return { pair: p, lo, hi, answered: Boolean(answered) };
+  return { pair: p, lo, hi, answered: Boolean(p.answered) };
 }
 
 const PAIR_ERRORS = { bad_request: 400, unknown_pair: 404, round_not_open: 409, batch_ended: 409 } as const;
 
 /**
  * Time on pair as the server sees it: from the later of the batch's issue time and this voter's last answer
- * in the same batch, to now.
+ * in the same batch (read with the pair), to now.
  */
-async function serverMs(db: D1Database, p: PairContext, nowMs: number): Promise<number> {
-  const r = await db
-    .prepare(
-      `SELECT MAX(t) AS last FROM (
-         SELECT v.created_at AS t FROM votes v JOIN batch_pairs bp ON bp.id = v.batch_pair_id WHERE bp.batch_id = ?1
-         UNION ALL
-         SELECT s.created_at AS t FROM skips s JOIN batch_pairs bp ON bp.id = s.batch_pair_id WHERE bp.batch_id = ?1)`,
-    )
-    .bind(p.batch_id)
-    .first<{ last: string | null }>();
-  const start = Math.max(Date.parse(p.issued_at), r?.last ? Date.parse(r.last) : 0);
+function serverMs(p: PairContext, nowMs: number): number {
+  const start = Math.max(Date.parse(p.issued_at), p.last_answer_at ? Date.parse(p.last_answer_at) : 0);
   return Math.max(0, nowMs - start);
 }
 
-async function afterAnswer(db: D1Database, voter: VoterRow, _roundId: string, batchId: string) {
-  const votes = await firstVoteCount(db, voter.id);
-  const left = await db
+/** What the voting page needs after an answer: first votes over every round, and pairs left in the batch. One read. */
+async function afterAnswer(db: D1Database, voter: VoterRow, batchId: string) {
+  const r = await db
     .prepare(
-      `SELECT count(*) AS n FROM batch_pairs bp WHERE bp.batch_id = ?
-         AND NOT EXISTS (SELECT 1 FROM votes v WHERE v.batch_pair_id = bp.id)
-         AND NOT EXISTS (SELECT 1 FROM skips s WHERE s.batch_pair_id = bp.id)`,
+      `SELECT (SELECT count(*) FROM votes WHERE voter_id = ?1 AND is_repeat = 0) AS votes,
+              (SELECT count(*) FROM batch_pairs bp WHERE bp.batch_id = ?2
+                 AND NOT EXISTS (SELECT 1 FROM votes v WHERE v.batch_pair_id = bp.id)
+                 AND NOT EXISTS (SELECT 1 FROM skips s WHERE s.batch_pair_id = bp.id)) AS remaining`,
     )
-    .bind(batchId)
-    .first<{ n: number }>();
+    .bind(voter.id, batchId)
+    .first<{ votes: number; remaining: number }>();
+  const votes = r?.votes ?? 0;
   return {
     votes,
     unlockAt: DISPLAY.BOARD_UNLOCK_VOTES,
     unlocked: votes >= DISPLAY.BOARD_UNLOCK_VOTES,
-    remaining: left?.n ?? 0,
+    remaining: r?.remaining ?? 0,
   };
 }
 
@@ -619,7 +620,7 @@ async function insertVote(c: Context<AppEnv>, voter: VoterRow, found: Found, a: 
         a.closeCall,
         p.is_repeat,
         a.clientMs,
-        await serverMs(db, p, nowMs),
+        serverMs(p, nowMs),
         new Date(nowMs).toISOString(),
       ),
     // Optional reasons, written only if the vote above was. They repeat the vote's own conditions: if the insert
@@ -641,9 +642,9 @@ async function insertVote(c: Context<AppEnv>, voter: VoterRow, found: Found, a: 
   } catch (e) {
     if (!isUniqueViolation(e)) throw e;
     // A double submit lost the race. Nothing was written; report the current state.
-    return c.json({ ok: true, duplicate: true, ...(await afterAnswer(db, voter, p.round_id, p.batch_id)) });
+    return c.json({ ok: true, duplicate: true, ...(await afterAnswer(db, voter, p.batch_id)) });
   }
-  return c.json({ ok: true, ...(await afterAnswer(db, voter, p.round_id, p.batch_id)) });
+  return c.json({ ok: true, ...(await afterAnswer(db, voter, p.batch_id)) });
 }
 
 voterApi.post("/vote", requireVoter(), async (c) => {
@@ -654,7 +655,7 @@ voterApi.post("/vote", requireVoter(), async (c) => {
   if (!a) return c.json({ error: "bad_request" }, 400);
   const found = await pairFor(db, body!.pairId, voter.id);
   if ("error" in found) return c.json({ error: found.error }, PAIR_ERRORS[found.error!]);
-  if (found.answered) return c.json({ ok: true, duplicate: true, ...(await afterAnswer(db, voter, found.pair.round_id, found.pair.batch_id)) });
+  if (found.answered) return c.json({ ok: true, duplicate: true, ...(await afterAnswer(db, voter, found.pair.batch_id)) });
   return insertVote(c, voter, found, a);
 });
 
@@ -731,7 +732,7 @@ voterApi.post("/correct", requireVoter(), async (c) => {
     a.closeCall === v.close_call &&
     [...a.reasons].sort().join() === [...now.reasons].sort().join() &&
     (a.other.chosen ? a.other.note : null) === now.other;
-  if (same) return c.json({ ok: true, unchanged: true, ...(await afterAnswer(db, voter, p.round_id, p.batch_id)) });
+  if (same) return c.json({ ok: true, unchanged: true, ...(await afterAnswer(db, voter, p.batch_id)) });
 
   // Every statement carries the same condition, so in one transaction they all apply or none does.
   // The last line repeats the leaderboard rule above inside the transaction, in case the board was opened meanwhile.
@@ -771,7 +772,7 @@ voterApi.post("/correct", requireVoter(), async (c) => {
   );
   const res = await db.batch(stmts);
   if (res[at].meta.changes === 0) return c.json({ error: "round_not_open" }, 409);
-  return c.json({ ok: true, corrected: true, ...(await afterAnswer(db, voter, p.round_id, p.batch_id)) });
+  return c.json({ ok: true, corrected: true, ...(await afterAnswer(db, voter, p.batch_id)) });
 });
 
 voterApi.post("/skip", requireVoter(), async (c) => {
@@ -797,7 +798,7 @@ voterApi.post("/skip", requireVoter(), async (c) => {
       if (!isUniqueViolation(e)) throw e;
     }
   }
-  return c.json({ ok: true, ...(await afterAnswer(db, voter, p.round_id, p.batch_id)) });
+  return c.json({ ok: true, ...(await afterAnswer(db, voter, p.batch_id)) });
 });
 
 // ---------- leaderboard: 404 without a session ----------
@@ -845,9 +846,8 @@ function groupBy<T extends GroupRow>(rows: T[], label: (r: T) => string, order: 
 voterApi.get("/leaderboard", requireVoter(404), async (c) => {
   const db = c.env.DB;
   const voter = c.get("voter");
-  const rounds = await boardRounds(db);
+  const [rounds, votes] = await Promise.all([boardRounds(db), firstVoteCount(db, voter.id)]);
   if (!rounds.length) return c.json({ error: "no_round" }, 404);
-  const votes = await firstVoteCount(db, voter.id);
   if (votes < DISPLAY.BOARD_UNLOCK_VOTES)
     return c.json({ error: "locked", votes, unlockAt: DISPLAY.BOARD_UNLOCK_VOTES }, 403);
   const pools = visiblePools(voter.role);

@@ -149,3 +149,29 @@ describe("exports (audit P6)", () => {
     expect(csv[1].endsWith(",,0")).toBe(true);
   });
 });
+
+describe("item loader checks", () => {
+  const load = (file: unknown) => admin("/admin/api/items", { raw: JSON.stringify(file), headers: { "content-type": "application/octet-stream" } });
+  const q = (id: string, o: Record<string, unknown> = {}) => ({
+    id, level: "State", cycle: "2020-21", unit: 1, q: 1, published: true, stem: `Stem ${id}?`, bullets: ["One?", "Two?"], source: "test", ...o,
+  });
+
+  it("refuses a question with no bullets, a blank bullet, or a year not written like 2016-17", async () => {
+    for (const bad of [q("chk-a", { bullets: [] }), q("chk-b", { bullets: ["One?", "  "] }), q("chk-c", { cycle: "2020" }), q("chk-d", { cycle: "twenty" })]) {
+      const r = await load({ item_set: "chk", version: 1, items: [bad, q("chk-ok")] });
+      expect(r.status).toBe(400);
+      expect(await r.json()).toMatchObject({ error: "bad_items", ids: [bad.id] });
+    }
+  });
+
+  it("refuses a known id with a different level, year, unit or number, rather than keep the old ones silently", async () => {
+    expect((await load({ item_set: "meta-a", version: 1, items: [q("meta-1"), q("meta-2", { q: 2 })] })).status).toBe(200);
+    for (const change of [{ level: "NF" }, { cycle: "2021-22" }, { unit: 2 }, { q: 3 }]) {
+      const r = await load({ item_set: "meta-b", version: 1, items: [q("meta-1", change), q("meta-3")] });
+      expect(r.status).toBe(409);
+      expect(await r.json()).toMatchObject({ error: "meta_conflict", ids: ["meta-1"] });
+    }
+    // The same id with the same details is fine in another set.
+    expect((await load({ item_set: "meta-c", version: 1, items: [q("meta-1"), q("meta-4")] })).status).toBe(200);
+  });
+});
