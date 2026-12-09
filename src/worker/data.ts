@@ -104,6 +104,7 @@ export async function slicePlay(db: D1Database, round: RoundRow, slice: Slice | 
   // With "adds by itself" switched off, questions join only by the owner's hand, slices included (owner decision,
   // 26 Nov 2026): the judge then gets what of the slice is already in play.
   if (!round.staged || round.state !== "open" || !round.auto_grow) return mine;
+  let grew = false;
   // At most 20 steps of 6 in one request: more than any one unit and level holds.
   for (let step = 0; step < 20; step++) {
     if (mine.length >= SLICE_PLAY.MIN_IN_PLAY && fresh(mine) >= SLICE_PLAY.MIN_FRESH) break;
@@ -121,6 +122,13 @@ export async function slicePlay(db: D1Database, round: RoundRow, slice: Slice | 
       .run();
     for (const id of add) inPlay.add(id);
     mine = [...mine, ...add];
+    grew = true;
+  }
+  // The insert is refused if the owner switched growth off, or the round closed, during this request. Only questions
+  // that are in play may be paired (migration 0008), so read play again rather than trust what was asked for.
+  if (grew) {
+    const now = new Set(await playItems(db, round));
+    mine = mine.filter((id) => now.has(id));
   }
   return mine.sort();
 }
@@ -133,11 +141,13 @@ export async function firstGroupStatements(db: D1Database, round: RoundRow, at: 
 
 /** How a staged round stands: questions in play, questions in its set, and the fewest adult comparisons in play. */
 export async function stageState(db: D1Database, round: RoundRow) {
-  const inPlay = new Set(await playItems(db, round));
+  // Three independent reads, sent together.
+  const [play, items, counts] = await Promise.all([playItems(db, round), stageItems(db, round.item_set_id), pairCounts(db, round.id, "adults")]);
+  const inPlay = new Set(play);
   // Held questions never join, so they do not count toward the total a round can reach.
-  const all = (await stageItems(db, round.item_set_id)).filter((i) => !HELD.has(i.id) || inPlay.has(i.id));
+  const all = items.filter((i) => !HELD.has(i.id) || inPlay.has(i.id));
   const games = new Map([...inPlay].map((id) => [id, 0]));
-  for (const pc of await pairCounts(db, round.id, "adults")) {
+  for (const pc of counts) {
     if (games.has(pc.left)) games.set(pc.left, games.get(pc.left)! + pc.n);
     if (games.has(pc.right)) games.set(pc.right, games.get(pc.right)! + pc.n);
   }
@@ -166,8 +176,8 @@ export async function growIfSettled(db: D1Database, round: RoundRow): Promise<vo
 }
 
 /**
- * A voter's first-presentation votes, over every round. The leaderboard opens at 20 of these; with one round this is
- * the count it always was.
+ * A voter's first-presentation votes, over every round. The leaderboard opens at DISPLAY.BOARD_UNLOCK_VOTES of these;
+ * with one round this is the count it always was.
  */
 export async function firstVoteCount(db: D1Database, voterId: string): Promise<number> {
   const r = await db.prepare("SELECT count(*) AS n FROM votes WHERE voter_id = ? AND is_repeat = 0").bind(voterId).first<{ n: number }>();
@@ -299,12 +309,13 @@ export interface BoardRow {
 export async function board(
   db: D1Database,
   round: RoundRow,
-): Promise<(pool: string) => Promise<{ fit: BTFit; rows: BoardRow[]; snapshot: SnapshotRow | null }>> {
+): Promise<(pool: string) => Promise<{ fit: BTFit; rows: BoardRow[]; snapshot: SnapshotRow | null; counts: PairCount[] }>> {
   // A staged round lists only the questions in play; the rest have not been shown to anyone yet.
   const items = await playItems(db, round);
   return async (pool: string) => {
-    const fit = fitBTCounts(items, await pairCounts(db, round.id, pool), { noCov: true });
-    const snapshot = await latestSnapshot(db, round.id, pool);
+    // The counts and the snapshot are independent reads, so they go out together.
+    const [counts, snapshot] = await Promise.all([pairCounts(db, round.id, pool), latestSnapshot(db, round.id, pool)]);
+    const fit = fitBTCounts(items, counts, { noCov: true });
     const snap = snapshot ? (JSON.parse(snapshot.payload_json) as SnapshotPayload) : null;
     const snapIx = new Map((snap?.ids ?? []).map((id, i) => [id, i]));
     const ranked = fit.ids.map((_, i) => fit.games[i] >= DISPLAY.RANK_SHOWN_AT);
@@ -324,6 +335,6 @@ export async function board(
     });
     // Ties (unplayed items all sit at 1000) must not fall back to question-id order, which encodes cycle and unit.
     rows.sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.rating - a.rating || tieKey(a.id) - tieKey(b.id));
-    return { fit, rows, snapshot };
+    return { fit, rows, snapshot, counts };
   };
 }

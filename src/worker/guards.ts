@@ -42,6 +42,15 @@ export const hostGuard: MiddlewareHandler<AppEnv> = async (c, next) => {
 export const originAndSize: MiddlewareHandler<AppEnv> = async (c, next) => {
   const method = c.req.method;
   const path = new URL(c.req.url).pathname;
+  // Two voter reads also write: opening the leaderboard marks it seen (a study variable, and it locks earlier
+  // answers), and asking for a batch issues one. The session cookie is SameSite=Lax, so a link on another site
+  // would carry it. The site's own pages read /api with fetch, which a browser marks same-origin; a browser that
+  // sends Sec-Fetch-Site with any other value did not come from these pages. (Without the header, as from an older
+  // browser or a script, the request is let through as before.)
+  if ((method === "GET" || method === "HEAD") && (path === "/api" || path.startsWith("/api/"))) {
+    const site = c.req.header("sec-fetch-site");
+    if (site !== undefined && site !== "same-origin") return c.json({ error: "cross_site" }, 403);
+  }
   if (method === "GET" || method === "HEAD" || method === "OPTIONS" || !isDataPath(path)) return next();
   if (c.req.header("origin") !== expectedOrigin(c.env.PROD_HOST)) return c.json({ error: "bad_origin" }, 403);
   const limit = path.startsWith("/admin") ? ADMIN_BODY_LIMIT : path === "/api/redeem" || path === "/api/join" ? SIGNIN_BODY_LIMIT : VOTER_BODY_LIMIT;
@@ -107,4 +116,6 @@ export const securityHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
   // under their names. Without this every page view asks the Worker again for each file (the default is max-age=0).
   else if (c.res.status === 200 && path.startsWith("/assets/")) set("Cache-Control", "public, max-age=31536000, immutable");
   else if (c.res.status === 200 && path.startsWith("/fonts/")) set("Cache-Control", "public, max-age=2592000");
+  // theme.js blocks first paint in every page's head and keeps its name across deploys, so a day, not for good.
+  else if (c.res.status === 200 && (path === "/theme.js" || path === "/favicon.svg")) set("Cache-Control", "public, max-age=86400");
 };

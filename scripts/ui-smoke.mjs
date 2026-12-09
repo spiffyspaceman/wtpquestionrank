@@ -149,6 +149,13 @@ try {
   await joinPage.click("#signOut");
   await joinPage.waitForURL(B + "/");
   await joinPage.waitForFunction(() => window.turnstile);
+  check((await joinPage.textContent("#go")) === "Sign in", "the sign-in button reads Sign in");
+  await joinPage.click("#go");
+  check(
+    (await joinPage.getAttribute("#code", "aria-invalid")) === "true" && (await joinPage.getAttribute("#code", "aria-describedby")) === "msg" &&
+      (await joinPage.evaluate(() => document.querySelector("#msg").nextElementSibling?.id === "go")),
+    "an empty sign-in marks the box and puts the message right above the button",
+  );
   await joinPage.fill("#code", "smoke.tester@example.org");
   await joinPage.waitForTimeout(100);
   await joinPage.click("#go");
@@ -180,7 +187,8 @@ try {
   // Home
   await page.goto(B + "/start");
   await page.waitForSelector("#startBtn:not([hidden])");
-  check((await text("#votes")) === "0", "home shows 0 pairs judged for a new code");
+  check((await text("#votes")) === "0" && (await text("#votesWord")) === "votes", "home shows 0 votes for a new code");
+  check((await text("#unlockLine")).includes("opens at 10 votes"), "home counts the way to the leaderboard in votes");
   check(await page.isVisible("#signOut"), "home offers Sign out");
   // A first visit: the task comes before the Start button, and the zero count is not the headline.
   const order = await page.evaluate(() => {
@@ -357,6 +365,21 @@ try {
   check(await page.isVisible("#between"), "the batch ends on Batch done");
   check((await focused()) === "betweenH", "Batch done takes focus");
   await shot("batch-done");
+  {
+    const now = await get("/api/me", session);
+    check(
+      (await page.isVisible("#seeBoard")) === now.unlocked && (await text("#betweenText")).startsWith(`${now.votes} votes so far.`),
+      "Batch done counts in votes and offers the leaderboard only once it is open",
+    );
+    if (!now.unlocked) {
+      await page.goto(B + "/board");
+      await page.waitForFunction(() => !document.querySelector("#msg").hidden);
+      check(
+        (await text("#msg")).includes("opens at 10 votes") && (await page.isVisible('#msg a[href="/vote"]')) && (await page.getAttribute("#loading", "role")) === "status",
+        "a locked leaderboard counts in votes and links to voting",
+      );
+    }
+  }
 
   // Leaderboard: more votes through the API until it unlocks (ten votes; one pair above was skipped, and the change
   // of set left pairs unanswered). One voter's handful of votes ranks nothing, and the page says so plainly.
@@ -373,6 +396,7 @@ try {
   const cells = await page.$$eval("#all tbody tr td:nth-child(2)", (tds) => tds.map((td) => td.textContent));
   check(cells.length > 0 && cells.every((c) => /^\d+ of 5$/.test(c)), "an unranked question shows its comparison count, not a rating");
   check(!(await page.isVisible("#roleNote")) && (await page.locator("#tabs button").count()) === 2, "the voter's own role board is offered beside All adults, with no wait for other voters");
+  check((await text("#who")) === "Judge" && (await page.isVisible("header #signOut")) && (await page.isVisible('header a[href="/vote"]')), "the leaderboard masthead names the role and offers Vote and Sign out");
   await page.setViewportSize({ width: 390, height: 844 });
   check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "the leaderboard fits a phone's width");
   await shot("board-phone");
@@ -403,6 +427,14 @@ try {
   check(await page.isVisible("#explore") && (await page.locator("#chart svg").count()) === 1, "the charts appear once questions are ranked");
   for (const t of ["scatter", "dist", "h2h"]) await page.click(`#tab-${t}`);
   check((await page.locator("#chart table.heat").count()) === 1, "each chart tab draws, the head-to-head table last");
+  check((await page.getAttribute("#tab-h2h", "aria-pressed")) === "true" && (await page.getAttribute("#tab-groups", "aria-pressed")) === "false", "the chart buttons say which chart is shown");
+  await page.focus("#cH");
+  await page.keyboard.press("Tab");
+  const ring = await page.evaluate(() => {
+    const a = document.activeElement, s = getComputedStyle(a);
+    return a.classList.contains("heatcell") && s.outlineStyle === "solid" && parseFloat(s.outlineWidth) >= 2;
+  });
+  check(ring, "a head-to-head cell shows a focus ring from the keyboard");
   check((await page.locator("#tabs button").count()) === 2 && !(await page.isVisible("#roleNote")), "both boards are still offered once more judges have voted");
   check((await text("#all tbody tr >> nth=0 >> td >> nth=0")) === "#1", "the table lists ranks first");
   // The filter: the same boxes as the home page; ranks stay the round's ranks.

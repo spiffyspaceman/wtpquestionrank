@@ -3,7 +3,8 @@ import { RATING } from "../rating/config";
 import { buildRoundExport, votesCsvFrom, type ExportVoteRow } from "../worker/export-shape";
 import { POOLS, poolsForRole } from "../worker/pools";
 import { REASONS } from "../worker/reasons";
-import { bootstrapBT, fitBT, type Vote } from "../rating/rating";
+import type { Vote } from "../rating/rating";
+import { runBootJob, type BootJob, type BootResult } from "./bootstrap-job";
 import { $, api, ApiError, el, fmtDate, say, show } from "./common";
 import { sliceLabel, storedSlice } from "../worker/slice";
 
@@ -77,6 +78,9 @@ function table(t: HTMLTableElement, head: string[], rows: (string | number | Nod
   );
 }
 
+/** A role as the page names it ("Judge"), from the id the server stores ("judge"). */
+const roleName = (id: string): string => status?.roles.find((r) => r.id === id)?.name ?? id;
+
 function button(text: string, onClick: () => void, cls = ""): HTMLButtonElement {
   const b = el("button", { type: "button", ...(cls ? { class: cls } : {}) }, text);
   b.addEventListener("click", onClick);
@@ -117,10 +121,14 @@ function roundActions(r: Round): Node {
   const wrap = el("div");
   const group = (label: string, ...items: Node[]) =>
     el("div", { class: "btn-group" }, el("span", { class: "label" }, label), el("div", { class: "btns" }, ...items));
-  const confirmAct = (verb: string, path: string, warn: string) =>
-    button(verb, () => {
-      if (confirm(`${verb} "${r.name}"? ${warn}`)) void act(() => api(path, { body: {} }), `${verb}: done.`);
-    });
+  const confirmAct = (verb: string, path: string, warn: string, cls = "") =>
+    button(
+      verb,
+      () => {
+        if (confirm(`${verb} "${r.name}"? ${warn}`)) void act(() => api(path, { body: {} }), `${verb}: done.`);
+      },
+      cls,
+    );
   const state: Node[] = [
     button("Rename", () => {
       const name = prompt("New name for this round", r.name)?.trim();
@@ -139,7 +147,7 @@ function roundActions(r: Round): Node {
       ),
     );
   if (r.state === "open") state.push(confirmAct("Freeze", `/admin/api/rounds/${r.id}/freeze`, "No more votes will be accepted."));
-  if (r.state === "open" || r.state === "frozen") state.push(confirmAct("Close", `/admin/api/rounds/${r.id}/close`, "Voters will no longer see it."));
+  if (r.state === "open" || r.state === "frozen") state.push(confirmAct("Close", `/admin/api/rounds/${r.id}/close`, "Voters will no longer see it.", "danger"));
   if (state.length) wrap.append(group("Round", ...state));
   // Staging: fixed once the round opens; whether it grows by itself can change at any time.
   const staging = (body: Record<string, boolean>, done: string) => () => void act(() => api(`/admin/api/rounds/${r.id}/staging`, { body }), done);
@@ -208,7 +216,56 @@ async function pagedExport(r: Round, kind: "json" | "votes"): Promise<void> {
   }
 }
 
-/** 1,000-rep rater bootstrap per pool, in this browser, then saved as snapshots. */
+/** One pool's bootstrap in a Web Worker; on this page's own thread if a worker cannot start. */
+function bootInWorker(job: BootJob): Promise<BootResult> {
+  return new Promise((resolve, reject) => {
+    const here = () => {
+      try {
+        resolve(runBootJob(job));
+      } catch (err) {
+        reject(err);
+      }
+    };
+    let w: Worker;
+    try {
+      w = new Worker(new URL("./bootstrap-worker.ts", import.meta.url), { type: "module" });
+    } catch {
+      return here();
+    }
+    w.addEventListener("message", (e: MessageEvent<BootResult>) => {
+      w.terminate();
+      resolve(e.data);
+    });
+    w.addEventListener("error", (e) => {
+      e.preventDefault();
+      w.terminate();
+      here();
+    });
+    w.postMessage(job);
+  });
+}
+
+/** Run the jobs, as many at once as this computer has cores; results come back in the order of the jobs. */
+async function bootAll(jobs: BootJob[], progress: (done: number) => void): Promise<BootResult[]> {
+  const results: BootResult[] = new Array(jobs.length);
+  let next = 0;
+  let done = 0;
+  const lane = async () => {
+    while (next < jobs.length) {
+      const i = next++;
+      results[i] = await bootInWorker(jobs[i]);
+      progress(++done);
+    }
+  };
+  const lanes = Math.max(1, Math.min(jobs.length, navigator.hardwareConcurrency || 2));
+  await Promise.all(Array.from({ length: lanes }, lane));
+  return results;
+}
+
+/**
+ * 1,000-rep rater bootstrap per pool, in this browser, then saved as snapshots. Each pool runs in a Web Worker, so a
+ * large round does not freeze the tab; the numbers are those of the same call on the page's own thread.
+ */
 async function refreshIntervals(r: Round): Promise<void> {
   const out = $("#bootMsg");
   say(out, "Downloading votes...");
@@ -217,32 +274,29 @@ async function refreshIntervals(r: Round): Promise<void> {
       `/admin/api/rounds/${r.id}/bootstrap-input`,
     );
     const all: (Vote & { id: number })[] = input.votes.map((v) => ({ id: v.id, left: v.l, right: v.r, winner: v.w, rater: v.rater, role: v.role }));
-    const snapshots = [];
     const t0 = performance.now();
-    for (const pool of POOLS) {
-      const votes = all.filter((v) => poolsForRole(v.role!).includes(pool));
-      if (!votes.length) continue;
-      say(out, `Bootstrapping ${pool} (${votes.length} votes)...`);
-      await new Promise((res) => setTimeout(res, 0)); // let the message paint
-      const fit = fitBT(input.items, votes);
-      const boot = bootstrapBT(input.items, votes, { reps: RATING.BOOTSTRAP_REPS, seed: BOOT_SEED, unit: "rater" });
-      snapshots.push({
-        pool,
-        n_votes: votes.length,
-        n_raters: new Set(votes.map((v) => v.rater)).size,
-        last_vote_id: Math.max(...votes.map((v) => v.id)),
-        config: { RATING, reps: RATING.BOOTSTRAP_REPS, seed: BOOT_SEED, unit: "rater" },
-        payload: {
-          ids: input.items,
-          rating: fit.rating,
-          ratingLo: boot.ratingLo,
-          ratingHi: boot.ratingHi,
-          rankLo: boot.rankLo,
-          rankHi: boot.rankHi,
-          games: fit.games,
-        },
-      });
-    }
+    const pools = POOLS.map((pool) => ({ pool, votes: all.filter((v) => poolsForRole(v.role!).includes(pool)) })).filter((x) => x.votes.length);
+    say(out, `Bootstrapping ${pools.length} ${pools.length === 1 ? "pool" : "pools"}...`);
+    const results = await bootAll(
+      pools.map(({ votes }) => ({ items: input.items, votes, reps: RATING.BOOTSTRAP_REPS, seed: BOOT_SEED })),
+      (done) => say(out, `Bootstrapping: ${done} of ${pools.length} pools done...`),
+    );
+    const snapshots = pools.map(({ pool, votes }, i) => ({
+      pool,
+      n_votes: votes.length,
+      n_raters: new Set(votes.map((v) => v.rater)).size,
+      last_vote_id: Math.max(...votes.map((v) => v.id)),
+      config: { RATING, reps: RATING.BOOTSTRAP_REPS, seed: BOOT_SEED, unit: "rater" },
+      payload: {
+        ids: input.items,
+        rating: results[i].rating,
+        ratingLo: results[i].ratingLo,
+        ratingHi: results[i].ratingHi,
+        rankLo: results[i].rankLo,
+        rankHi: results[i].rankHi,
+        games: results[i].games,
+      },
+    }));
     if (!snapshots.length) return say(out, "No votes yet.", "warn");
     await api(`/admin/api/rounds/${r.id}/snapshots`, { body: { snapshots } });
     say(out, `Intervals saved for ${snapshots.length} pools in ${((performance.now() - t0) / 1000).toFixed(1)} s.`, "ok");
@@ -371,7 +425,7 @@ function renderCodes(): void {
   table(
     $<HTMLTableElement>("#codesTable"),
     ["Label", "Role", "Code", "Invite link", ""],
-    lastCodes.map((c) => [c.label, c.role, el("span", { class: "mono" }, c.code), el("span", { class: "mono" }, inviteLink(c.code)), copyButton(inviteLink(c.code))]),
+    lastCodes.map((c) => [c.label, roleName(c.role), el("span", { class: "mono" }, c.code), el("span", { class: "mono" }, inviteLink(c.code)), copyButton(inviteLink(c.code))]),
   );
 }
 
@@ -429,10 +483,14 @@ async function loadJoinLinks(): Promise<void> {
       l.closed_at ? null : joinLinkCell(l),
       l.closed_at
         ? null
-        : button("Close", () => {
-            if (confirm("Close this sign-up link? Nobody new can sign up with it. People who already signed up keep their access."))
-              void act(() => api(`/admin/api/join-links/${l.id}/close`, { body: {} }), "Sign-up link closed.");
-          }),
+        : button(
+            "Close",
+            () => {
+              if (confirm("Close this sign-up link? Nobody new can sign up with it. People who already signed up keep their access."))
+                void act(() => api(`/admin/api/join-links/${l.id}/close`, { body: {} }), "Sign-up link closed.");
+            },
+            "danger",
+          ),
     ]),
     [2],
   );
@@ -442,15 +500,15 @@ $("#newJoinLink").addEventListener("click", () => void act(() => api("/admin/api
 
 /** A voter's role, with a way to change it: for someone who chose the wrong one at sign-up. */
 function roleCell(v: Record<string, any>): HTMLElement | string {
-  if (v.revoked_at) return v.role;
+  if (v.revoked_at) return roleName(v.role);
   // Student is not offered for someone who signed up by email: no address is kept for a student.
   const roles = status.roles.filter((r) => r.id !== "student" || !v.email);
   const s = el("select", { "aria-label": `Role of ${v.label}` }, ...roles.map((r) => el("option", { value: r.id }, r.name)));
   s.value = v.role;
   s.addEventListener("change", () => {
     const to = s.value;
-    if (confirm(`Change ${v.label} from ${v.role} to ${to}? Votes already cast keep the old role; later votes take the new one.`))
-      void act(() => api("/admin/api/voters/role", { body: { label: v.label, role: to } }), `${v.label} is now ${to}.`);
+    if (confirm(`Change ${v.label} from ${roleName(v.role)} to ${roleName(to)}? Votes already cast keep the old role; later votes take the new one.`))
+      void act(() => api("/admin/api/voters/role", { body: { label: v.label, role: to } }), `${v.label} is now ${roleName(to)}.`);
     else s.value = v.role;
   });
   return s;
@@ -473,19 +531,19 @@ function renderVoters(): void {
   const q = $<HTMLInputElement>("#voterSearch").value.trim().toLowerCase();
   const status = (v: Record<string, any>) => (v.revoked_at ? "revoked" : "active") + (v.is_owner ? " owner" : "");
   const shown = q
-    ? voters.filter((v) => [v.label, v.role, choiceLabel(v.slice_json), v.email ?? "", v.name ?? "", status(v), fmtDate(v.created_at)].join(" ").toLowerCase().includes(q))
+    ? voters.filter((v) => [v.label, v.role, roleName(v.role), choiceLabel(v.slice_json), v.email ?? "", v.name ?? "", status(v), fmtDate(v.created_at)].join(" ").toLowerCase().includes(q))
     : voters;
   $("#voterCount").textContent = q ? `${shown.length} of ${voters.length}` : `${voters.length} voters`;
   // Who still needs a nudge: codes not used yet, and voters short of the leaderboard (and data gate) threshold.
   const live = voters.filter((v) => !v.revoked_at);
   const used = live.filter((v) => v.signed_in_at || v.n_votes > 0).length;
-  const reached = live.filter((v) => v.round_votes >= tracker.unlockAt).length;
+  const reached = live.filter((v) => v.first_votes >= tracker.unlockAt).length;
   $("#trackerLine").textContent =
     `${used} of ${live.length} live codes used; ${reached} at ${tracker.unlockAt} or more votes. "To ${tracker.unlockAt}" counts first showings, over every round.`;
-  const toGo = (v: Record<string, any>) => (v.revoked_at ? "" : Math.max(0, tracker.unlockAt - v.round_votes));
+  const toGo = (v: Record<string, any>) => (v.revoked_at ? "" : Math.max(0, tracker.unlockAt - v.first_votes));
   table(
     $<HTMLTableElement>("#voters"),
-    ["Label", "Role", "Judges", "Email", "Name", "Issued", "Owner", "Signed in", "Votes", `To ${tracker.unlockAt}`, "Last vote", "Board seen", "Revoked", "Invite", "Revoke"],
+    ["Label", "Role", "Units", "Email", "Name", "Issued", "Owner", "Signed in", "Votes", `To ${tracker.unlockAt}`, "Last vote", "Board seen", "Revoked", "Invite", "Revoke"],
     shown.map((v) => [
       v.label,
       roleCell(v),
@@ -503,10 +561,14 @@ function renderVoters(): void {
       v.revoked_at ? null : revealCell(v.label),
       v.revoked_at
         ? null
-        : button("Revoke", () => {
-            if (confirm(`Revoke ${v.label}? Their code stops working and their votes leave the ratings. The votes stay in the log.`))
-              void act(() => api("/admin/api/codes/revoke", { body: { label: v.label } }), `${v.label} revoked; caches rebuilt.`);
-          }),
+        : button(
+            "Revoke",
+            () => {
+              if (confirm(`Revoke ${v.label}? Their code stops working and their votes leave the ratings. The votes stay in the log.`))
+                void act(() => api("/admin/api/codes/revoke", { body: { label: v.label } }), `${v.label} revoked; caches rebuilt.`);
+            },
+            "danger",
+          ),
     ]),
     [8, 9],
   );
@@ -633,7 +695,7 @@ async function loadHealth(): Promise<void> {
   const share = (n: number) => (sc.adultComparisons ? `${Math.round((100 * n) / sc.adultComparisons)}%` : "none");
   $("#scaleLine").textContent =
     `Adult comparisons: ${sc.adultComparisons}. Between different units: ${sc.crossUnit} (${share(sc.crossUnit)}). Between State and Nationals: ${sc.crossLevel} (${share(sc.crossLevel)}). ` +
-    `Votes from judges who chose some units: ${sc.sliceVotes}, from ${sc.sliceVoters} ${sc.sliceVoters === 1 ? "voter" : "voters"}; ` +
+    `Votes from voters who chose some units: ${sc.sliceVotes}, from ${sc.sliceVoters} ${sc.sliceVoters === 1 ? "voter" : "voters"}; ` +
     `${sc.bridgeVotes} of them on bridge pairs (one question from the chosen units, one from outside). ` +
     `Batches ended early by a change of set: ${sc.endedBatches}, leaving ${sc.endedPairs} ${sc.endedPairs === 1 ? "pair" : "pairs"} unanswered.`;
   table($<HTMLTableElement>("#perUnit"), ["Unit", "Adult comparisons involving it"], sc.perUnit.map((u) => [`Unit ${u.unit}`, u.games]), [1]);
@@ -651,7 +713,7 @@ async function loadHealth(): Promise<void> {
   table(
     $<HTMLTableElement>("#otherNotes"),
     ["Time", "Voter", "Role", "Other reason"],
-    r.notes.map((x) => [fmtDate(x.created_at), x.label, x.role, x.note]),
+    r.notes.map((x) => [fmtDate(x.created_at), x.label, roleName(x.role), x.note]),
   );
   show($("#otherNotesWrap"), r.notes.length > 0);
 
@@ -664,7 +726,7 @@ async function loadHealth(): Promise<void> {
     ["Voter", "Role", "Votes", "Median s", "Left", "Close calls", "Skips", "Flags"],
     h.raters.map((x) => [
       x.label,
-      x.role,
+      roleName(x.role),
       x.votes,
       x.medianMs === null ? "" : (x.medianMs / 1000).toFixed(0),
       pct(x.leftShare),
@@ -725,7 +787,7 @@ async function loadVotes(): Promise<void> {
       v.id,
       fmtDate(v.created_at),
       v.label,
-      v.role,
+      roleName(v.role),
       el("span", { class: "mono" }, v.left_q),
       el("span", { class: "mono" }, v.right_q),
       v.winner_q === v.left_q ? "Left" : "Right",

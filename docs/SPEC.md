@@ -1,5 +1,8 @@
 # WTP Question Rank: one-page spec
 
+*Kept for history: this is the plan of 24 November 2026. Where it differs from the owner decisions in `CLAUDE.md`
+or from `DEVIATIONS.md`, those win.*
+
 *24 November 2026. Supersedes the build brief where they differ; the differences are listed at the end.*
 
 **WTP Question Rank is an invite-only site where WTP adults and students pick the better of two published State

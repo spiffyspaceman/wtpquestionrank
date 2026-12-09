@@ -1,6 +1,7 @@
 # Deviations from PREREG_Human_vs_LLM.md
 
-None as of 24 November 2026.
+None as of 24 November 2026. The entries under "Deviations" below were added from 25 November 2026 on, each with
+its date.
 
 Recorded for completeness (not deviations): after the pre-registration was hashed, method A ran as registered
 (30 judges, 3,780 judgments, no invalid records). Records: `llm-arm/MethodA36_Records_2026-11-24.jsonl`
@@ -114,7 +115,8 @@ because voters see them. No frozen file, threshold, item or measure changes.
   decide which pairs adults see; they do not enter the adult ratings.
 - **Trials after a skipped pair is voted on.** A pair that is skipped and later voted on (by going back) counts as
   two trials toward the 20-trial gap before a swapped repeat, so that repeat can come one real trial early.
-  Unchanged for now; the audit lists it as open.
+  Unchanged for now; the audit lists it as open. (Changed 25 Nov; see "the rest of the launch audit's
+  recommendations" below: such a pair now counts as one trial.)
 
 ## Addendum: method A2 (registered 25 November 2026)
 
@@ -166,7 +168,7 @@ the registered human-versus-LLM comparison ends without a verdict. Method A and 
 questions will appear again inside the larger State rounds, under different conditions (other questions in the round,
 the guidance, reasons and leaderboard as they now are); any comparison of those votes with method A or A2 is
 exploratory and is not the registered analysis. This entry records the decision; the freeze itself will be logged
-with its time when the owner does it in `/admin`.
+with its time when the owner does it in `/admin`. (Carried out as a close, not a freeze: see "Test" is closed, below.)
 
 **25 November 2026: several rounds open at once, the site choosing the round for each batch (owner decision; built,
 takes effect when merged).** Migration 0005 drops the one-open-round rule. Each new batch goes to the open round with
@@ -203,6 +205,13 @@ the name "Round 1" (id `C5TW5gelpkQa`, item set `state-launch-v1`) is now named 
 production through the D1 API at the owner's request and added an `admin_audit` row (`rename_round`, actor
 `claude-d1-token`). Nothing else about the round changed: 20 votes from one voter, the owner's test code. Where this
 file and the pre-registration say "Round 1" or "the first round", they mean this round.
+
+**25 November 2026: "Test" is closed (record).** The first round, renamed "Test" (id `C5TW5gelpkQa`, the
+pre-registered Round 1), was closed, not frozen, at 05:33 UTC on 25 November 2026. It held 20 votes, all from the
+owner's revoked test code. Under PREREG §9 the registered human-versus-LLM comparison therefore reports no verdict.
+This entry completes the one above that promised to log the freeze with its time. It was added on 9 December 2026
+from what `docs/NEXT_STEPS.md` (production read at about 05:50 UTC on 25 November) and `CLAUDE.md` (close, not
+freeze, "Test" when the big round opens) record; production was not read again for it.
 
 **25 November 2026: published footnotes are shown with each question (owner decision; built, takes effect when
 merged).** PREREG §2 says voters see only the stem and the two bullets. From this change a question also carries the

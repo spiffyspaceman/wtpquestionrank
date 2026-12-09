@@ -16,8 +16,6 @@
       <h1>Which hearing question is better?</h1>
       <p class="intro">Compare two published We the People hearing questions at a time and pick the better one. Enter your email to start. The first time, you will also be asked for your role.</p>
 
-      <p id="msg" class="notice" role="alert" hidden></p>
-
       <form id="join" class="signin" novalidate>
         <label for="email">Your email</label>
         <input id="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required />
@@ -39,6 +37,7 @@
         </div>
 
         <div id="turnstile" class="turnstile"></div>
+        <p id="msg" class="notice" role="alert" hidden></p>
         <button id="go" class="primary" type="submit">Continue</button>
       </form>
 

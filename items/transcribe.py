@@ -1,6 +1,13 @@
 """Transcribe CCE's published hearing-question PDFs into item records.
 
-    python3 items/transcribe.py <file> [<file> ...]    # writes items/transcribed.json and prints a report
+    python3 items/transcribe.py <file> [<file> ...]          # rewrites items/transcribed.json from these files alone
+    python3 items/transcribe.py --add <file> [<file> ...]    # adds these files' questions to items/transcribed.json
+
+The first form writes only the questions in the files given, so run it on every file at once. --add keeps every
+question already in items/transcribed.json exactly as it is and adds the new ones by id. It refuses, and writes
+nothing, if a question already there would get a different stem or bullets: a loaded text never changes, so a
+corrected text needs a new id. In both forms the corrections in items/corrections.json are applied to the questions
+read from the files given; with --add, the run also lists each correction whose question is not among them.
 
 Takes CCE's PDFs and the owner's plain-text extracts of them (.md, one "---" between pages). Where both exist for a
 cycle the PDF is the source and the extract is only compared with it; a difference is reported.
@@ -183,8 +190,13 @@ def classify(pdf):
 
 
 if __name__ == "__main__":
+    args = sys.argv[1:]
+    add = "--add" in args
+    args = [a for a in args if a != "--add"]
+    if not args:
+        sys.exit(__doc__)
     by_cycle, report = {}, []
-    for f in sys.argv[1:]:
+    for f in args:
         level, cycle = classify(f)
         if not level or not cycle:
             report.append(f"{os.path.basename(f)}: cannot tell level or cycle from the file name; skipped")
@@ -254,6 +266,28 @@ if __name__ == "__main__":
             if not (0 < o <= len(parts[p])) or m not in have:
                 report.append(f"{it['id']}: marker {m!r} at {o} in part {p} is out of place or has no footnote")
     report.append(f"corrections applied: {sum(1 for fx in fixes if fx['id'] in by_id)}")
-    json.dump(items, open(os.path.join(here, "transcribed.json"), "w"), ensure_ascii=False, indent=1)
+    out_path = os.path.join(here, "transcribed.json")
+    if add:
+        # Corrections for questions not read in this run are not applied here; their questions already carry them.
+        absent = sorted({fx["id"] for fx in fixes if fx["id"] not in by_id})
+        if absent:
+            report.append(f"corrections not applied, their question is not in the files given ({len(absent)}): " + " ".join(absent))
+        have = json.load(open(out_path, encoding="utf-8"))
+        old = {i["id"]: i for i in have}
+        changed = [i["id"] for i in items if i["id"] in old and (i["stem"], i["bullets"]) != (old[i["id"]]["stem"], old[i["id"]]["bullets"])]
+        if changed:
+            print("\n".join(report))
+            sys.exit(f"REFUSED: {len(changed)} question(s) already in items/transcribed.json would get a different stem or "
+                     f"bullets: {' '.join(changed)}. A loaded text never changes; add a corrected text under a new id. "
+                     "Nothing was written.")
+        new = [i for i in items if i["id"] not in old]
+        kept = [i for i in items if i["id"] in old]
+        notes_differ = [i["id"] for i in kept if (i["marks"], i["notes"]) != (old[i["id"]]["marks"], old[i["id"]]["notes"])]
+        report.append(f"--add: {len(new)} new; {len(kept)} already present with the same text, left as they were")
+        if notes_differ:
+            report.append(f"--add: footnotes read differently for {len(notes_differ)}, existing entries kept: " + " ".join(notes_differ))
+        # Same order as a full run: cycle, level, unit, question. The sort is stable, so existing entries keep theirs.
+        items = sorted(have + new, key=lambda i: (i["cycle"], i["level"], i["unit"], i["q"]))
+    json.dump(items, open(out_path, "w"), ensure_ascii=False, indent=1)
     print("\n".join(report))
     print(f"total {len(items)}")

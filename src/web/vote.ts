@@ -125,6 +125,7 @@ otherText.addEventListener("input", renderCount);
 function renderMe(): void {
   $("#who").textContent = me.role;
   show($("#boardLink"), me.unlocked);
+  show($("#seeBoard"), me.unlocked);
 }
 
 function fill(prefix: "left" | "right", side: Side): void {
@@ -178,23 +179,27 @@ function showPair(i: number): void {
 }
 
 let loading = false;
-async function loadBatch(): Promise<void> {
+/** Load the next batch. `pending` is a request for it already on its way (the first load asks for it early). */
+async function loadBatch(pending?: Promise<Batch>): Promise<void> {
   if (loading) return; // a double tap must not ask for two batches
   loading = true;
   try {
-    await fetchBatch();
+    await fetchBatch(pending);
   } finally {
     loading = false;
   }
 }
 
-async function fetchBatch(): Promise<void> {
-  // Nothing is on screen yet on a first load; say so instead of showing an empty page.
-  say(msg, judge.hidden && between.hidden ? "Loading the next pairs" : "");
+const loadingLine = $("#loading");
+async function fetchBatch(pending?: Promise<Batch>): Promise<void> {
+  // Nothing is on screen yet on a first load; say so (politely) instead of showing an empty page.
+  say(msg, "");
+  loadingLine.textContent = judge.hidden && between.hidden ? "Loading the next pairs" : "";
   let b: Batch;
   try {
-    b = await api<Batch>("/api/batch");
+    b = await (pending ?? api<Batch>("/api/batch"));
   } catch (err) {
+    loadingLine.textContent = "";
     if (err instanceof ApiError && err.status === 401) return location.replace("/");
     if (err instanceof ApiError && err.status === 409) {
       show(judge, false);
@@ -202,7 +207,7 @@ async function fetchBatch(): Promise<void> {
     }
     return say(msg, "Could not load the next pairs. Check your connection and reload.", "error");
   }
-  say(msg, "");
+  loadingLine.textContent = "";
   if (b.done || !b.pairs.length) {
     show(judge, false);
     return say(
@@ -220,9 +225,11 @@ async function fetchBatch(): Promise<void> {
 
 function batchDone(): void {
   show(judge, false);
+  const votes = `${me.votes} ${me.votes === 1 ? "vote" : "votes"} so far.`;
   $("#betweenText").textContent = me.unlocked
-    ? `You have cast ${me.votes} votes. Keep going, or stop and look at the leaderboard.`
-    : `You have cast ${me.votes} votes. The leaderboard opens after ${me.unlockAt}.`;
+    ? `${votes} Keep going, or stop and look at the leaderboard.`
+    : `${votes} The leaderboard opens at ${me.unlockAt} votes: ${Math.max(0, me.unlockAt - me.votes)} to go.`;
+  show($("#seeBoard"), me.unlocked);
   show(between);
   $("#betweenH").focus();
 }
@@ -426,15 +433,23 @@ document.addEventListener("keydown", (e) => {
 });
 
 async function init(): Promise<void> {
+  // Ask for the batch while the voter's details load, not after: the two answers do not depend on each other. With
+  // voting closed the batch answers 409 and is not used; without a session both fail and the sign-in page follows.
+  loadingLine.textContent = "Loading the next pairs";
+  const batch = api<Batch>("/api/batch");
+  batch.catch(() => undefined); // handled in fetchBatch, or not needed
   try {
     me = await api<Me>("/api/me");
   } catch {
     return location.replace("/");
   }
   renderMe();
-  if (!me.open) return say(msg, "Voting is closed right now.", "warn");
+  if (!me.open) {
+    loadingLine.textContent = "";
+    return say(msg, "Voting is closed right now.", "warn");
+  }
   renderSet();
-  await loadBatch();
+  await loadBatch(batch);
 }
 
 void init();

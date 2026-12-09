@@ -1,21 +1,31 @@
 # Next steps
 
-*Rewritten 25 November 2026 after the launch audit (`docs/AUDIT_2026-11-25_launch.md`). When the owner asks "what are
-the next steps", answer from this file and update it as steps finish.*
+*Rewritten 25 November 2026 after the launch audit (`docs/AUDIT_2026-11-25_launch.md`); test counts and stale lines
+refreshed 9 December 2026 from the repository (production was not read that day). When the owner asks "what are the
+next steps", answer from this file and update it as steps finish.*
 
 ## Where things stand
 
-**Production, read on 25 Nov 2026 at about 05:50 UTC (counts only, through the D1 API):**
-- Migrations 0001 to 0007 are applied.
-- The first round ("Test", id `C5TW5gelpkQa`, the pre-registered Round 1) is **closed** (05:33 UTC). It holds 20 votes,
-  all from the owner's revoked test code, so the registered comparison has ended without a verdict (PREREG §9).
-- The full set `all-questions-v1` is loaded: 438 questions, every one with its footnotes. Its round, "All questions"
-  (id `ZF_IZnsCUnZU`), is a **draft**: no batch, no vote.
-- Four codes exist, all revoked. No live code.
+**Production, read on 25 Nov 2026 at about 05:50 UTC (counts only, through the D1 API).** Each line is as of that
+read unless it says otherwise; later reads are in the sections below.
+- As of 25 Nov 05:50 UTC: migrations 0001 to 0007 are applied. (0008 and 0009 were seen applied at the deploy checks
+  of 13:25 and 20:40 UTC that day. 0010 to 0012 shipped with the 26 Nov merges, whose deploy command applies
+  migrations; none has been read from production since.)
+- As of 25 Nov 05:50 UTC: the first round ("Test", id `C5TW5gelpkQa`, the pre-registered Round 1) is **closed** (05:33
+  UTC). It holds 20 votes, all from the owner's revoked test code, so the registered comparison has ended without a
+  verdict (PREREG §9).
+- As of 25 Nov 05:50 UTC: the full set `all-questions-v1` is loaded: 438 questions, every one with its footnotes. Its
+  round, "All questions" (id `ZF_IZnsCUnZU`), is a **draft**: no batch, no vote. (It opened at 21:13 UTC that day;
+  see "Voting is open".)
+- As of 25 Nov 05:50 UTC: four codes exist, all revoked. No live code. (By 21:55 UTC one voter was live, by email
+  sign-up; see "Voting is open".)
 
-**Merged to `main` on 25 Nov 2026 at the owner's word ("build, merge, and ship", and later "build and ship that"
-for email sign-up); 219 tests pass, the typecheck passes, and the browser smoke test passes 72 checks.** What went
-live:
+**Merged to `main` on 25 and 26 Nov 2026 at the owner's word ("build, merge, and ship", and later "build and ship
+that" for email sign-up).** On `main` as of 9 Dec 2026, `npm test` passes 224 tests, the typecheck passes, and the browser smoke test passes
+85 checks. A push to `main` deploys; what went live:
+- **Voting page** (26 Nov, commit `9b30981`): more room after the stem and between bullets, and the reasons as an
+  even two-column grid of tiles, each with a small box that fills when chosen. Same labels, order, limit of two and
+  keys.
 - **Sign-up by email** (migration 0009, evening of 25 Nov): a sign-up link from admin, an address, an optional name
   and a self-chosen adult role; the address is then the login. Not verified; students keep codes. Since late on 25 Nov the
   page asks for the email alone and for the rest only when the address is new.
@@ -34,14 +44,27 @@ live:
 - **Home page** (late on 25 Nov): the Start button follows the task on a first visit and sits under the count after that.
 - **Staged opening** (migration 0008): the round opens with the 36 launch questions in play and adds 24 at a time
   whenever every question in play has 12 adult comparisons. The deploy marks the draft round as staged.
-- **Leaderboard:** rank leads; no rating for an unranked question; the list has the full width with the charts
-  after it; a board (All adults, or a voter's own role) shows once three voters stand behind it; head-to-head counts
-  are sent added up by group.
+- **Leaderboard:** rank leads; no rating for an unranked question; every board a voter may see (All adults, and
+  their own role) shows as soon as they reach the unlock, with no wait for other voters (since late on 25 Nov);
+  head-to-head counts are sent added up by group. The page order is as in the 26 Nov entry above.
 - **`/start`** puts the task first on a first visit and says whether voting has yet to open or has ended.
 - **Pairing:** a skipped pair that is later voted on counts as one trial toward the repeat gap.
 - One question with a cut-off bullet is held out of play; two footnote details that gave away level or year are not
   shown; five footnote slips are corrected.
 - Fixes from the code reviews, and the tests that guard them (`docs/AUDIT_2026-11-25_launch.md`).
+
+## Audit of 9 Dec 2026: on a branch, waiting for the owner
+
+`docs/AUDIT_2026-12-09.md` has the findings. The fixes are on branch `claude/vibrant-sagan-fjxrxt` in a pull request,
+not merged: `npm test` passes 234 tests there and the browser smoke test 93 checks. Merging deploys them. For the
+owner:
+1. **Review and merge the pull request.** Voters will notice the type scale (buttons, pills and headings now sit on
+   one scale with the body text), Sign out on every page, "votes" in place of "pairs judged", and "Sign in" on the
+   sign-in button. No study rule changes; two leaderboard details now follow the existing "unranked shows nothing"
+   rule more strictly (see the audit, finding 3).
+2. **Decide proposals P1 to P8** in the audit. P1 (a sign-up throttle) and P2 (whether students may narrow their
+   set) matter most.
+3. **Read the cross-unit and bridge counts in Study health** before the next growth step (the audit's last section).
 
 ## Voting is open (25 Nov 2026, 21:13 UTC)
 
@@ -120,19 +143,22 @@ changing nothing:
 
 - Nothing to change in the build command any more: `npm run build` now runs the typecheck itself, so the existing
   command (`npm ci && npm test && npm run build`) stops a deploy on a type error.
-- Delete the API token "wtpquestionrank D1 setup" (D1 Edit plus Workers Scripts Read) once launch is done. It expires
-  2 December 2026 anyway.
+- Delete the API token "wtpquestionrank D1 setup" (D1 Edit plus Workers Scripts Read) if it is still listed. It
+  was set to expire on 2 December 2026.
 - Always Use HTTPS is zone-wide, so it also changes `reader.spiffyspaceman.com`. Optional: the Worker redirects http
   itself.
 
 ## Claude: next
 
 - When the PDF page arrives: add State 2019-20 U1Q1 under a new id with its full text, rebuild the set, merge at the
-  owner's word; the owner presses **Load**.
+  owner's word; the owner presses **Load**. `items/transcribe.py --add` refuses that page under the old id
+  `st-2019-20-u1-q1` (its bullet changes), by design, so the new id is given by hand.
 - Check against a PDF, when one is in hand, the wording the audit could not settle from the text alone (list in the
   audit report, "Question texts").
-- After a week of votes: read the vote counts and the pace, and tell the owner whether 24 at 12 comparisons is the
-  right step. Both numbers are in `src/worker/staging.ts`.
+- **Overdue (due about 2 Dec 2026, a week after voting opened; no record of it here as of 9 Dec):** read the vote
+  counts and the pace, and tell the owner whether 24 at 12 comparisons is the right step. Both numbers are in
+  `src/worker/staging.ts`. The saved D1 token was set to expire on 2 Dec, so this likely needs the owner's exports
+  (or a new token at his word).
 - Before any merge that touches `src/web`: `npm run premerge` (the browser test cannot run in Cloudflare's build).
 - Open, none urgent: the leaderboard's reasons query reads the round's votes through the views on each view (fine
   below about 20,000 votes; a cache table is the fix if it is ever needed); five footnote addresses recorded as
@@ -171,8 +197,9 @@ How far to trust the texts:
 
 **Footnote links** (`items/links.json`, 189 addresses): 89 pages opened and are links; 42 dead ones show a replacement
 that was opened first; 6 dead ones are dropped and the citation stays; 52 on sites that refuse automated readers are
-linked at the owner's word. Five of the six "dropped" records carry the note "the network here refused the host", so
-they were not proven dead from this environment; recheck them when the network allows.
+linked at the owner's word. All six "dropped" records carry the note "the network here refused the host"; five of
+them got no answer at all (HTTP 000), so they were not proven dead from this environment, and the sixth answered 404.
+Recheck the five when the network allows.
 
 **Adding questions later** (for example National Finals 2026-27): send Claude the PDF or a text extract. Claude
 transcribes it, checks it, rebuilds the set and merges at your word; you press **Load or update the full question

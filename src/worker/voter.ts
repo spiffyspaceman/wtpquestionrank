@@ -61,16 +61,15 @@ interface QuestionText {
 async function questionRows(db: D1Database, ids: string[]) {
   if (!ids.length) return [];
   type Q = { id: string; stem: string; bullets_json: string; level: string; cycle: string; unit: number; qnum: number; notes_json: string | null };
-  const out: Q[] = [];
-  // In chunks: D1 allows 100 bound parameters per query, and a leaderboard can list more questions than that.
-  for (const part of chunks([...new Set(ids)])) {
-    const r = await db
-      .prepare(`SELECT id, stem, bullets_json, level, cycle, unit, qnum, notes_json FROM questions WHERE id IN (${part.map(() => "?").join(",")})`)
-      .bind(...part)
-      .all<Q>();
-    out.push(...r.results);
-  }
-  return out;
+  // In chunks: D1 allows 100 bound parameters per query, and a leaderboard can list more questions than that. The
+  // chunks go in one db.batch, so a long list costs one round trip, not one per chunk.
+  const parts = chunks([...new Set(ids)]);
+  const res = await db.batch<Q>(
+    parts.map((part) =>
+      db.prepare(`SELECT id, stem, bullets_json, level, cycle, unit, qnum, notes_json FROM questions WHERE id IN (${part.map(() => "?").join(",")})`).bind(...part),
+    ),
+  );
+  return res.flatMap((r) => r.results);
 }
 
 /** What a voter sees while judging: the stem, the bullets and the published footnotes. Never ids, cycle, unit or level. */
@@ -378,6 +377,8 @@ voterApi.get("/batch", requireVoter(), async (c) => {
   if (!(await openRounds(db)).length) return c.json({ error: "no_open_round", message: "Voting is closed right now." }, 409);
 
   let { batchId, pairs } = await unfinishedPairs(db, voter.id);
+  // The pairs of a batch this request has just made: nothing in it can be answered yet, so it need not be read back.
+  let made: { id: string; left_q: string; right_q: string }[] | null = null;
   if (!pairs.length) {
     batchId = null;
     // The new batch goes to the open round with the fewest batches so far; a round this voter has finished is passed over.
@@ -410,8 +411,10 @@ voterApi.get("/batch", requireVoter(), async (c) => {
             .bind(r.id, newBatchId, i, r.left_q, r.right_q, r.p.isRepeat ? 1 : 0, r.p.reason, now, r.p.bridge ? 1 : 0),
         ),
       ]);
-      if (res[0].meta.changes === 1) batchId = newBatchId;
-      else {
+      if (res[0].meta.changes === 1) {
+        batchId = newBatchId;
+        made = rows;
+      } else {
         // Another request won (serve its batch), or this round closed a moment ago (try the next open round).
         const now2 = await unfinishedPairs(db, voter.id);
         if (!now2.pairs.length) continue;
@@ -428,15 +431,17 @@ voterApi.get("/batch", requireVoter(), async (c) => {
   // The whole batch, answered pairs included, so the voter can go back and change an answer.
   // Two reads: the pairs, then their current answers through the view. One query joining the pairs to the view made
   // SQLite build the view over every vote on the site for each request (launch audit, 25 Nov 2026).
-  const issuedPairs = await db
-    .prepare(
-      `SELECT bp.id, bp.left_q, bp.right_q, EXISTS (SELECT 1 FROM skips s WHERE s.batch_pair_id = bp.id) AS skipped
-         FROM batch_pairs bp WHERE bp.batch_id = ? ORDER BY bp.position`,
-    )
-    .bind(batchId)
-    .all<{ id: string; left_q: string; right_q: string; skipped: number }>();
+  const issuedPairs = made
+    ? { results: made.map((r) => ({ id: r.id, left_q: r.left_q, right_q: r.right_q, skipped: 0 })) }
+    : await db
+        .prepare(
+          `SELECT bp.id, bp.left_q, bp.right_q, EXISTS (SELECT 1 FROM skips s WHERE s.batch_pair_id = bp.id) AS skipped
+             FROM batch_pairs bp WHERE bp.batch_id = ? ORDER BY bp.position`,
+        )
+        .bind(batchId)
+        .all<{ id: string; left_q: string; right_q: string; skipped: number }>();
   type Answered = { id: number; batch_pair_id: string; winner_q: string; close_call: number };
-  const answers: Answered[] = issuedPairs.results.length
+  const answers: Answered[] = !made && issuedPairs.results.length
     ? (
         await db
           .prepare(`SELECT id, batch_pair_id, winner_q, close_call FROM votes_effective WHERE batch_pair_id IN (${issuedPairs.results.map(() => "?").join(",")})`)
@@ -477,6 +482,8 @@ interface PairContext {
   item_set_id: string;
   state: string;
   set_aside: number;
+  /** 1 when a change of set ended the pair's batch. */
+  ended: number;
 }
 
 /** Look up a pair for this voter. Returns an error response tag when it may not be answered. */
@@ -485,7 +492,7 @@ async function pairFor(db: D1Database, pairId: unknown, voterId: string) {
   const p = await db
     .prepare(
       `SELECT bp.id, bp.batch_id, bp.left_q, bp.right_q, bp.is_repeat, bp.issued_at,
-              b.voter_id, b.round_id, r.item_set_id, r.state,
+              b.voter_id, b.round_id, r.item_set_id, r.state, b.ended_at IS NOT NULL AS ended,
               b.ended_at IS NOT NULL
                 AND NOT EXISTS (SELECT 1 FROM votes v WHERE v.batch_pair_id = bp.id)
                 AND NOT EXISTS (SELECT 1 FROM skips s WHERE s.batch_pair_id = bp.id) AS set_aside
@@ -693,7 +700,8 @@ voterApi.post("/correct", requireVoter(), async (c) => {
   const found = await pairFor(db, body!.pairId, voter.id);
   if ("error" in found) return c.json({ error: found.error }, PAIR_ERRORS[found.error!]);
   const p = found.pair;
-  if ((await latestBatchId(db, voter.id)) !== p.batch_id)
+  // A batch that a change of set ended is finished too, even before the next batch is made.
+  if (p.ended || (await latestBatchId(db, voter.id)) !== p.batch_id)
     return c.json({ error: "batch_closed", message: "That batch is finished; its answers can no longer change." }, 409);
 
   const v = await db
@@ -873,14 +881,7 @@ voterApi.get("/leaderboard", requireVoter(404), async (c) => {
   if (asked !== undefined && !openPools.includes(asked as (typeof pools)[number])) return c.json({ error: "pool_too_small", need: floor }, 403);
   const pool: string = asked ?? openPools[0];
 
-  // Seen, round by round: later votes in this round carry after_board = 1 (migration 0005).
-  const seenAt = nowIso();
-  await db.batch([
-    db.prepare("INSERT OR IGNORE INTO round_board_seen (voter_id, round_id, seen_at) VALUES (?, ?, ?)").bind(voter.id, round.id, seenAt),
-    db.prepare("UPDATE voters SET board_seen_at = ? WHERE id = ? AND board_seen_at IS NULL").bind(seenAt, voter.id),
-  ]);
-
-  const { fit, rows: byRating, snapshot } = await (await board(db, round))(pool);
+  const { fit, rows: byRating, snapshot, counts } = await (await board(db, round))(pool);
   // Ranked questions in rank order, then the unranked ones by comparisons so far. An unranked question's rating is
   // not sent, so its place in the list must not follow that rating either.
   const rows = [
@@ -908,15 +909,17 @@ voterApi.get("/leaderboard", requireVoter(404), async (c) => {
   // The leaderboard (never the voting page) also shows each question's level, year, unit, number and quoted sources.
   // Owner decision, 25 Nov 2026; logged in DEVIATIONS.md. Question ids still never leave the server.
   const meta = new Map((await questionRows(db, rows.map((r) => r.id))).map((q) => [q.id, q]));
+  const isRanked = new Set(rows.filter((r) => r.rank !== null).map((r) => r.id));
 
   // Head-to-head counts for the browser's chart, already added up by group (unit, year, question number, quote in
-  // the stem): how often a question of group a beat one of group b. Nothing per question is sent, so the counts
-  // cannot be traced back to a question that is not ranked yet, or to one voter's picks.
+  // the stem): how often a question of group a beat one of group b. Nothing per question is sent, and only pairs of
+  // two ranked questions count: a group can hold a single question (the first of a year to join play), and its row
+  // would then be that question's own wins, which an unranked question must not show.
   const h2h: Record<string, Map<string, { a: string; b: string; aw: number; n: number }>> = {};
-  const counts = await pairCounts(db, round.id, pool);
   for (const [dim, label] of Object.entries(H2H_GROUPS)) {
     const cells = (h2h[dim] = new Map());
     for (const pc of counts) {
+      if (!isRanked.has(pc.left) || !isRanked.has(pc.right)) continue;
       const l = meta.get(pc.left), r = meta.get(pc.right);
       if (!l || !r) continue;
       let a = label(l), b = label(r), aw = pc.leftWins;
@@ -940,7 +943,8 @@ voterApi.get("/leaderboard", requireVoter(404), async (c) => {
       hi: !ranked || r.hi === null ? null : Math.round(r.hi),
       games: r.games,
       wins: ranked ? r.wins : null,
-      reasons: (reasonsBy.get(r.id) ?? []).sort((a, b) => b.n - a.n || (a.code < b.code ? -1 : 1)),
+      // Every reason is given with a win, so an unranked question's reason counts would bound its win count.
+      reasons: ranked ? (reasonsBy.get(r.id) ?? []).sort((a, b) => b.n - a.n || (a.code < b.code ? -1 : 1)) : [],
       stem: q.stem,
       bullets: JSON.parse(q.bullets_json) as string[],
       summary: summaryOf(r.id),
@@ -948,6 +952,17 @@ voterApi.get("/leaderboard", requireVoter(404), async (c) => {
       about: { level: q.level, cycle: q.cycle, unit: q.unit, question: q.qnum, sources: SOURCES[r.id] ?? [] },
     };
   });
+  const staged = round.staged
+    ? { inPlay: rows.length, total: (await roundItems(db, round.item_set_id)).filter((id) => !HELD.has(id) || index.has(id)).length }
+    : null;
+
+  // Seen, round by round: later votes in this round carry after_board = 1 (migration 0005). Marked only once the
+  // board is built and about to be sent, so a failure above cannot record a board the voter never saw.
+  const seenAt = nowIso();
+  await db.batch([
+    db.prepare("INSERT OR IGNORE INTO round_board_seen (voter_id, round_id, seen_at) VALUES (?, ?, ?)").bind(voter.id, round.id, seenAt),
+    db.prepare("UPDATE voters SET board_seen_at = ? WHERE id = ? AND board_seen_at IS NULL").bind(seenAt, voter.id),
+  ]);
   return c.json({
     pool,
     pools: openPools.map((p) => ({ id: p, name: poolName(p) })),
@@ -957,7 +972,7 @@ voterApi.get("/leaderboard", requireVoter(404), async (c) => {
     slice: storedSlice(voter.slice_json),
     round: { id: round.id, name: round.name, state: round.state },
     // A staged round: how many of its questions are in play so far (the rows), out of how many in all.
-    staged: round.staged ? { inPlay: rows.length, total: (await roundItems(db, round.item_set_id)).filter((id) => !HELD.has(id) || index.has(id)).length } : null,
+    staged,
     rounds: rounds.map((r) => ({ id: r.id, name: r.name })),
     votes: fit.nVotes,
     intervalsAsOf: snapshot?.computed_at ?? null,

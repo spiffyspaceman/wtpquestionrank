@@ -183,10 +183,10 @@ describe("admin: backup, invitation tracker, gate forecast", () => {
     const r = await json(admin("/admin/api/codes"));
     expect(r.unlockAt).toBe(10);
     const row = (label: string) => r.voters.find((x: { label: string }) => x.label === label);
-    expect(row(v.label).round_votes).toBe(7);
+    expect(row(v.label).first_votes).toBe(7);
     expect(row(v.label).signed_in_at).toBeTruthy();
     expect(row(v.label).last_vote_at).toBeTruthy();
-    expect(row(unused.label).round_votes).toBe(0);
+    expect(row(unused.label).first_votes).toBe(0);
     expect(row(unused.label).signed_in_at).toBeNull();
   });
 

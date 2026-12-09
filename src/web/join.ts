@@ -1,7 +1,7 @@
 // Sign-up by email through the owner's sign-up link (owner decision, 25 Nov 2026). The page asks for the email
 // alone; an address that has signed up before is signed in at once, and only a new one is asked for a name and a
 // role (owner decision, 25 Nov 2026).
-import { $, api, ApiError, say, show } from "./common";
+import { $, api, ApiError, markInvalid, say, show } from "./common";
 
 declare global {
   interface Window {
@@ -39,17 +39,21 @@ function wordFromLink(): string {
 const word = wordFromLink();
 
 const profile = $("#profile");
+const roleInputs = () => [...form.querySelectorAll<HTMLInputElement>('input[name="role"]')];
 
 async function join(): Promise<void> {
   const asking = !profile.hidden;
   const role = asking ? form.querySelector<HTMLInputElement>('input[name="role"]:checked')?.value : undefined;
+  markInvalid([], "msg");
   if (!email.value.trim() || !email.checkValidity()) {
     say(msg, "Enter your email address.", "error");
+    markInvalid([email], "msg");
     email.focus();
     return;
   }
   if (asking && !role) {
     say(msg, "Choose the role that fits you best.", "error");
+    markInvalid(roleInputs(), "msg");
     form.querySelector<HTMLInputElement>('input[name="role"]')?.focus();
     return;
   }
@@ -76,6 +80,8 @@ async function join(): Promise<void> {
     location.assign("/start");
   } catch (err) {
     say(msg, err instanceof ApiError ? err.message : "Something went wrong. Try again.", "error");
+    const code = err instanceof ApiError ? String(err.body.error) : "";
+    markInvalid(code === "bad_email" || code === "revoked" ? [email] : code === "bad_name" ? [nameBox] : code === "bad_role" ? roleInputs() : [], "msg");
     token = "";
     window.turnstile?.reset(widgetId);
     go.disabled = false;
@@ -92,6 +98,8 @@ async function start(): Promise<void> {
     /* not signed in */
   }
   if (!word) {
+    // The message sits above the button inside the form; with no form to fill in, it stands on its own.
+    form.before(msg);
     show(form, false);
     say(msg, "This page opens from the sign-up link you were sent. If you have already signed up, sign in with your email on the front page.", "warn");
     return;

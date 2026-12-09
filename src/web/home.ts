@@ -1,4 +1,4 @@
-import { $, api, ApiError, say } from "./common";
+import { $, api, ApiError, markInvalid, say } from "./common";
 
 declare global {
   interface Window {
@@ -35,15 +35,20 @@ function codeFromLink(): string {
 const linkCode = codeFromLink();
 let autoTried = false;
 
+/** Errors about what was typed in the box, as opposed to the check or the server. */
+const ABOUT_THE_CODE = new Set(["bad_request", "wrong_code", "unknown_email", "revoked"]);
+
 async function redeem(): Promise<void> {
   const code = codeInput.value.trim();
+  markInvalid([], "msg");
   if (!code) {
     say(msg, "Enter your invite code or email.", "error");
+    markInvalid([codeInput], "msg");
     codeInput.focus();
     return;
   }
   if (!token) {
-    say(msg, "Wait for the security check to finish, then press Start.", "warn");
+    say(msg, "Wait for the security check to finish, then press Sign in.", "warn");
     return;
   }
   go.disabled = true;
@@ -54,6 +59,7 @@ async function redeem(): Promise<void> {
   } catch (err) {
     const m = err instanceof ApiError ? err.message : "Something went wrong. Try again.";
     say(msg, m, "error");
+    if (err instanceof ApiError && ABOUT_THE_CODE.has(String(err.body.error))) markInvalid([codeInput], "msg");
     token = "";
     window.turnstile?.reset(widgetId);
     go.disabled = false;

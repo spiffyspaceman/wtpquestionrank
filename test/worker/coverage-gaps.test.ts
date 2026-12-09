@@ -105,13 +105,23 @@ describe("coverage gaps closed after the launch audit", () => {
     const a = await voter("judge");
     const b = await voter("judge");
     for (const p of (await getBatch(a.cookie)).pairs) await call("/api/vote", { cookie: a.cookie, body: { pairId: p.pairId, pick: "L", reasons: ["tradeoffs"] } });
-    await voteN(b.cookie, 20);
+    await voteN(b.cookie, 80);
     const total = (board: { rows: { reasons: { n: number }[] }[] }) => board.rows.reduce((s, r) => s + r.reasons.reduce((t, x) => t + x.n, 0), 0);
-    expect(total(await json(call("/api/leaderboard", { cookie: b.cookie })))).toBe(10);
+    // Reasons are counted for ranked questions only: a's ten, less any whose winner is not ranked yet.
+    const before = await json(call("/api/leaderboard", { cookie: b.cookie }));
+    const rankedStems = new Set(before.rows.filter((r: any) => r.rank !== null).map((r: any) => r.stem));
+    const aWins = (
+      await env.DB.prepare(
+        "SELECT q.stem FROM votes v JOIN voters u ON u.id = v.voter_id JOIN questions q ON q.id = v.winner_q WHERE u.label = ? AND v.is_repeat = 0",
+      ).bind(a.label).all<{ stem: string }>()
+    ).results;
+    const want = aWins.filter((w) => rankedStems.has(w.stem)).length;
+    expect(want).toBeGreaterThan(0);
+    expect(total(before)).toBe(want);
     await admin("/admin/api/codes/revoke", { body: { label: a.label } });
     const after = await json(call("/api/leaderboard", { cookie: b.cookie }));
     expect(total(after)).toBe(0);
-    expect(after.votes).toBe(22);
+    expect(after.votes).toBe(before.votes - aWins.length);
   });
 
   it("a POST without an Origin is refused as such, even with a live session; an expired session is no session", async () => {

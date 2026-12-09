@@ -1,5 +1,8 @@
 # WTP Question Rank: build steps for the website sessions
 
+*Kept for history: this is the plan of 24 November 2026. Where it differs from the owner decisions in `CLAUDE.md`
+or from `DEVIATIONS.md`, those win.*
+
 *24 November 2026. Read with `SPEC.md` (what to build) and the original build brief (hard boundaries, platform,
 Cloudflare limits). Where this file and the brief differ, this file is newer.*
 
