@@ -6,6 +6,7 @@ import { POOLED_ROLES, QUALITY } from "../rating/config";
 import { playItems } from "./data";
 import type { RoundRow } from "./env";
 import { GATE } from "./gate";
+import { pairAnswered } from "./sql";
 import { summaryOf } from "./summaries";
 
 
@@ -174,7 +175,7 @@ export async function studyHealth(db: D1Database, round: RoundRow) {
     .prepare(
       `SELECT count(DISTINCT b.id) AS batches, count(bp.id) AS pairs FROM batches b JOIN batch_pairs bp ON bp.batch_id = b.id
         WHERE b.round_id = ? AND b.ended_at IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM votes v WHERE v.batch_pair_id = bp.id) AND NOT EXISTS (SELECT 1 FROM skips s WHERE s.batch_pair_id = bp.id)`,
+          AND NOT ${pairAnswered()}`,
     )
     .bind(round.id)
     .first<{ batches: number; pairs: number }>();

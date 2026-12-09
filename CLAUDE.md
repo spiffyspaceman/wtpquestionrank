@@ -119,7 +119,7 @@ NODE_USE_ENV_PROXY=1 node scripts/dev-local.mjs   # local site on :8787 (needs .
 
 ## Where things live
 
-- `src/worker/`: the Hono Worker. `voter.ts` (voting API), `admin.ts` (admin API), `data.ts` (rounds, caches,
+- `src/worker/`: the Hono Worker. `voter.ts` (the voter API's routes: sign-in, sign-up, set, `/me`), `batch.ts` (issuing a batch), `answers.ts` (vote, correct, skip), `leaderboard.ts`, `questions.ts` (question texts and an answer's reasons), `sql.ts` (SQL conditions shared by several routes), `admin.ts` (admin API), `data.ts` (rounds, caches,
   board), `access.ts`, `auth.ts`, `guards.ts`, `exports.ts` and `export-shape.ts` (must match `RoundExport`),
   `pools.ts`, `reasons.ts` (pill codes), `health.ts` and `gate.ts` (study health), `staging.ts` (which questions
   are in play in a staged round, and which are held back), `signup.ts` (email sign-up and sign-up links), `slice.ts`

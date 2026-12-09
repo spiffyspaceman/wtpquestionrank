@@ -1,10 +1,11 @@
 // Rounds, pools, the pair_counts cache, and ratings for a pool.
-import { POOLED_ROLES, RATING } from "../rating/config";
+import { POOLED_ROLES } from "../rating/config";
 import { fitBTCounts, ranksOf, type BTFit, type PairCount } from "../rating/rating";
 import type { RoundRow } from "./env";
 import { inSlice, SLICE_PLAY, type Slice } from "./slice";
 import { DISPLAY } from "./display";
 import { firstGroup, HELD, nextGroup, STAGE, type StageItem } from "./staging";
+import { roundOpenVoterLive } from "./sql";
 import { nowIso } from "./util";
 
 export { boardFloor, isAdultRole, POOLS, poolsForRole, ROLE_NAMES, visiblePools, type Pool } from "./pools";
@@ -211,8 +212,7 @@ export function pairCountUpserts(
       .prepare(
         `INSERT INTO pair_counts (round_id, pool, left_q, right_q, left_wins, n)
          SELECT ?1, ?2, ?3, ?4, ?5, 1 WHERE EXISTS (SELECT 1 FROM votes WHERE batch_pair_id = ?6)
-            AND EXISTS (SELECT 1 FROM rounds WHERE id = ?1 AND state = 'open')
-            AND EXISTS (SELECT 1 FROM voters WHERE id = ?7 AND revoked_at IS NULL)
+            AND ${roundOpenVoterLive("?1", "?7")}
          ON CONFLICT (round_id, pool, left_q, right_q)
          DO UPDATE SET left_wins = left_wins + excluded.left_wins, n = n + 1`,
       )

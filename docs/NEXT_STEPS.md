@@ -63,6 +63,8 @@ that" for email sign-up).** On `main` as of 9 Dec 2026, `npm test` passes 224 te
 - **P2** is declined: students keep "Narrow your set" as it is.
 - **P4 and P6** shipped on 9 Dec (migration 0013 locks the issued record; new export columns). P5 was dropped (the
   frozen schema forbids the value); P7 stays off (wrangler warns it conflicts with `run_worker_first`); P3 waits.
+- Also shipped 9 Dec: stricter item-loader checks, fewer database round trips per vote, and P8 (the voter API split
+  into smaller files, no behaviour change).
 - **For the owner:** read the cross-unit and bridge counts in Study health
   before the next growth step (the audit's last section).
 
