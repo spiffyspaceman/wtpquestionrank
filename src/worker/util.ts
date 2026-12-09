@@ -79,4 +79,10 @@ export function optInt(v: unknown, min: number, max: number): number | null {
   return n < min || n > max ? null : n;
 }
 
+/** A query-string count or offset: a whole number from 0 up, or `fallback` for anything else (Infinity included). */
+export function queryInt(v: string | undefined, fallback = 0): number {
+  const n = Math.floor(Number(v));
+  return Number.isSafeInteger(n) && n >= 0 ? n : fallback;
+}
+
 export { csvEscape, toCsv } from "./export-shape";

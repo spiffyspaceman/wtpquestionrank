@@ -13,7 +13,7 @@ import { studyHealth } from "./health";
 import { storedNotes } from "./notes";
 import { joinWord, joinWordHash } from "./signup";
 import { HELD, STAGE } from "./staging";
-import { chunks, isUniqueViolation, nowIso, optInt, randomId, readJsonObject, sha256Hex } from "./util";
+import { chunks, isUniqueViolation, nowIso, optInt, queryInt, randomId, readJsonObject, sha256Hex } from "./util";
 
 export const adminApi = new Hono<AppEnv>();
 
@@ -217,25 +217,25 @@ async function loadItemFile(c: Context<AppEnv>, bytes: ArrayBuffer | Uint8Array)
           .bind(i.id, i.level, i.cycle, i.unit, i.q, i.stem, JSON.stringify(i.bullets), i.source, i.source_url ?? null, hashes[k], i.val_id ?? null, now),
       ),
     );
-    // Questions that join a set already in use are dated; those of a first load are not.
-    await inChunks(
-      added.map((i) =>
-        db.prepare("INSERT OR IGNORE INTO item_set_items (item_set_id, question_id, added_at) VALUES (?, ?, ?)").bind(setId, i.id, fresh ? null : now),
-      ),
-    );
-    // Questions added to a set whose staged round is already running come into play at once (owner decision,
-    // 25 Nov 2026: later questions join the running round and are paired first until they catch up).
-    if (!fresh)
-      await inChunks(
-        added.filter((i) => !HELD.has(i.id)).map((i) =>
-          db
-            .prepare(
-              `INSERT OR IGNORE INTO round_in_play (round_id, question_id, joined_at)
-               SELECT r.id, ?1, ?2 FROM rounds r WHERE r.item_set_id = ?3 AND r.staged = 1 AND r.state = 'open'`,
-            )
-            .bind(i.id, now, setId),
-        ),
-      );
+    // Questions that join a set already in use are dated; those of a first load are not. Questions added to a set
+    // whose staged round is already running come into play at once (owner decision, 25 Nov 2026: later questions
+    // join the running round and are paired first until they catch up). A question's set row and its play row go in
+    // the same transaction: if they were written in separate steps and the load stopped between them, the rerun would
+    // find the question already in the set, leave it out of `added`, and it would never come into play.
+    const joinStmts = (i: (typeof added)[number]) => [
+      db.prepare("INSERT OR IGNORE INTO item_set_items (item_set_id, question_id, added_at) VALUES (?, ?, ?)").bind(setId, i.id, fresh ? null : now),
+      ...(fresh || HELD.has(i.id)
+        ? []
+        : [
+            db
+              .prepare(
+                `INSERT OR IGNORE INTO round_in_play (round_id, question_id, joined_at)
+                 SELECT r.id, ?1, ?2 FROM rounds r WHERE r.item_set_id = ?3 AND r.staged = 1 AND r.state = 'open'`,
+              )
+              .bind(i.id, now, setId),
+          ]),
+    ];
+    for (const part of chunks(added, WRITE_CHUNK / 2)) await db.batch(part.flatMap(joinStmts));
     await inChunks(noteUpdates);
     await db.prepare("UPDATE item_sets SET file_sha256 = ? WHERE id = ?").bind(fileSha, setId).run();
   } catch (e) {
@@ -532,12 +532,24 @@ adminApi.post("/codes", async (c) => {
           .bind(id, await codeHash(c.env, code), role, label, owner ? 1 : 0, now),
       );
     }
+    // In batches of at most 50, each one transaction: production D1 refuses very large batches.
+    const parts = chunks(stmts, 50);
+    let done = 0;
     try {
-      // In batches of at most 50, each one transaction: production D1 refuses very large batches.
-      for (const part of chunks(stmts, 50)) await db.batch(part);
+      for (const part of parts) {
+        await db.batch(part);
+        done++;
+      }
       break;
     } catch (e) {
-      if (!isUniqueViolation(e) || attempt >= 3 || count > 50) throw e;
+      if (done > 0) {
+        // Some batches were written and cannot be taken back: record and return the codes that exist, so none is
+        // made without the owner seeing it.
+        const made = out.slice(0, done * 50);
+        await audit(c, "create_codes", { role, count: made.length, owner, labels: made.map((o) => o.label), partial: true });
+        return c.json({ error: "partial", message: `Only ${made.length} of ${count} codes were made. Make the rest again.`, codes: made }, 500);
+      }
+      if (!isUniqueViolation(e) || attempt >= 3) throw e;
     }
   }
   await audit(c, "create_codes", { role, count, owner, labels: out.map((o) => o.label) });
@@ -674,7 +686,7 @@ adminApi.get("/votes", async (c) => {
   if (q.role) (where.push("v.role = ?"), args.push(q.role));
   if (q.label) (where.push("u.label = ?"), args.push(q.label));
   if (q.repeat === "0" || q.repeat === "1") (where.push("v.is_repeat = ?"), args.push(Number(q.repeat)));
-  const page = Math.max(0, Number(q.page) || 0);
+  const page = queryInt(q.page);
   const size = 50;
   const sqlWhere = where.length ? "WHERE " + where.join(" AND ") : "";
   const rows = await c.env.DB.prepare(
@@ -708,7 +720,7 @@ adminApi.get("/rounds/:id/export-meta", async (c) => {
 adminApi.get("/rounds/:id/export-votes", async (c) => {
   const round = await getRound(c);
   if (!round) return c.json({ error: "unknown_round" }, 404);
-  const after = Math.max(0, Number(c.req.query("after")) || 0);
+  const after = queryInt(c.req.query("after"));
   const limit = Math.min(EXPORT_PAGE_MAX, Math.max(1, Number(c.req.query("limit")) || EXPORT_PAGE_MAX));
   return c.json(await votePage(c.env.DB, round, after, limit));
 });
@@ -762,7 +774,7 @@ adminApi.get("/backup/:table", async (c) => {
   const t = c.req.param("table");
   const cols = BACKUP_TABLES[t];
   if (!cols) return c.json({ error: "not_found" }, 404);
-  const after = Math.max(0, Number(c.req.query("after")) || 0);
+  const after = queryInt(c.req.query("after"));
   const r = await c.env.DB.prepare(`SELECT rowid AS _rowid, ${cols} FROM ${t} WHERE rowid > ? ORDER BY rowid LIMIT ?`)
     .bind(after, BACKUP_PAGE_MAX)
     .all<Record<string, unknown>>();

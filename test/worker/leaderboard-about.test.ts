@@ -63,7 +63,8 @@ describe("leaderboard data for the charts", () => {
     const v = await voter("judge");
     const b0 = await getBatch(v.cookie);
     await call("/api/vote", { cookie: v.cookie, body: { pairId: b0.pairs[0].pairId, pick: "L", reasons: ["position"], other: "secret words here" } });
-    await voteN(v.cookie, 19);
+    // Enough votes that most questions pass the rank threshold: only pairs of two ranked questions are counted.
+    await voteN(v.cookie, 99);
     const res = await call("/api/leaderboard", { cookie: v.cookie });
     const text = await res.text();
     for (const it of items) expect(text).not.toContain(it.id);
@@ -81,18 +82,32 @@ describe("leaderboard data for the charts", () => {
       }
     for (const c of b.h2h.unit) expect(c.a).toMatch(/^Unit [1-6]$/);
     for (const c of b.h2h.qnum) expect(c.b).toMatch(/^Question [1-3]$/);
-    // The unit cells hold every comparison between questions of different units, once, with the right winner count.
-    const cross = await env.DB.prepare(
-      `SELECT count(*) AS n, SUM(CASE WHEN (v.winner_q = v.left_q) = (ql.unit < qr.unit) THEN 1 ELSE 0 END) AS low_wins
-         FROM votes v JOIN questions ql ON ql.id = v.left_q JOIN questions qr ON qr.id = v.right_q
-        WHERE v.round_id = ? AND ql.unit <> qr.unit`,
-    ).bind(round).first<{ n: number; low_wins: number }>();
-    expect(b.h2h.unit.reduce((s: number, c: { n: number }) => s + c.n, 0)).toBe(cross!.n);
-    expect(b.h2h.unit.reduce((s: number, c: { aw: number }) => s + c.aw, 0)).toBe(cross!.low_wins);
-    expect(cross!.n).toBeGreaterThan(10);
-    expect(b.votes).toBe(22);
+    // The unit cells hold every comparison between two ranked questions of different units, once, with the right
+    // winner count. A pair with an unranked question is left out: its group's row could be that question's own wins.
+    const ranked = new Set(b.rows.filter((r: any) => r.rank !== null).map((r: any) => items.find((i) => i.stem === r.stem)!.id));
+    expect(ranked.size).toBeGreaterThan(10);
+    expect(ranked.size).toBeLessThan(b.rows.length + 1);
+    const votes = (
+      await env.DB.prepare(
+        `SELECT v.left_q, v.right_q, v.winner_q, ql.unit AS lu, qr.unit AS ru
+           FROM votes v JOIN questions ql ON ql.id = v.left_q JOIN questions qr ON qr.id = v.right_q
+          WHERE v.round_id = ? AND v.is_repeat = 0 AND ql.unit <> qr.unit`,
+      ).bind(round).all<{ left_q: string; right_q: string; winner_q: string; lu: number; ru: number }>()
+    ).results;
+    const both = votes.filter((x) => ranked.has(x.left_q) && ranked.has(x.right_q));
+    const lowWins = both.filter((x) => (x.winner_q === x.left_q) === (x.lu < x.ru)).length;
+    expect(b.h2h.unit.reduce((s: number, c: { n: number }) => s + c.n, 0)).toBe(both.length);
+    expect(b.h2h.unit.reduce((s: number, c: { aw: number }) => s + c.aw, 0)).toBe(lowWins);
+    expect(both.length).toBeGreaterThan(10);
+    // Repeats (one swapped pair per batch) never feed the board.
+    const first = await env.DB.prepare("SELECT count(*) AS n FROM votes WHERE round_id = ? AND is_repeat = 0").bind(round).first<{ n: number }>();
+    expect(b.votes).toBe(first!.n);
+    expect(b.votes).toBeGreaterThan(80);
+    // Reason counts go only with ranked questions (each reason comes with a win, so they would bound an unranked
+    // question's wins), and as codes: the Other words never leave the server.
+    for (const r of b.rows) if (r.rank === null) expect(r.reasons).toEqual([]);
     const given = b.rows.flatMap((r: any) => r.reasons);
-    expect(given.map((x: any) => x.code).sort()).toEqual(["other", "position"]);
+    for (const x of given) expect(["other", "position"]).toContain(x.code);
     for (const x of given) expect(Object.keys(x).sort()).toEqual(["code", "n"]);
   });
 });
