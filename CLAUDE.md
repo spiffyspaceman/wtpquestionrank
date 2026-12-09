@@ -99,12 +99,14 @@ pre-registered study in `PREREG_Human_vs_LLM.md`. Owner: Sean. Write to him plai
 | 26 Nov | **Supersedes "No bridging pair" in the 26 Nov units row.** A judge who narrows the set gets a box, ticked by default and set apart in the picker, "Include one pair from outside my units", with a line saying it helps rank units against one another. When ticked, each batch has nine pairs from the set (frozen pairing code, `size: 9`) and one bridge pair, one question from the set and one in play outside it, picked in `src/worker/bridge.ts` with the pairing code's information weight and put at a random place. The pair is not marked on the voting page; the set line says "plus one pair from outside it". Stored as `bridge: true` in the slice, `batch_pairs.bridge` (migration 0012), `bridge_pair` in `votes.csv`, and counted in Study health. A set saved before this has no bridge pair. |
 | 26 Nov | **Leaderboard order and topic labels.** The Explore chart comes first, then the #1 question in full, then #2 to #5 with a "Show the top 10" button, then all questions. Every question has a topic label of at most five words (`items/summaries.json`, drafted with AI, sent by `src/worker/summaries.ts`), shown on the leaderboard (top card, list, table, search, chart tips) and in admin (board and Study health), never on the voting page. A label may be corrected at any time; it is not the question's text. |
 | 26 Nov | Voting page: more room after the stem and between bullets (`.card .stem`, `.card li`), and the reason pills become an even two-column grid of left-aligned tiles, each with a small box that fills when chosen, on computer and phone. Same labels, order, limit of two and keys. |
+| 9 Dec | **Sign-up throttle** (audit P1): one network may make 20 new-address requests to `/api/join` a day (`MAX_SIGNUPS_PER_DAY`, `signupKey` in `auth.ts`); a new address counts when first typed and again when the sign-up completes, so about ten people. A closed link answering a stranger counts too. Known addresses are not counted. Both throttles count an IPv6 address by its /64 (`network()`). Study health shows new sign-ups by link and day for 14 days, counts only. |
+| 9 Dec | Students keep "Narrow your set" as it is (audit P2 declined): a student's set still brings questions into play for everyone. Watch Study health if growth stalls. |
 
 ## Commands
 
 ```
 npm ci                 # install (.npmrc sets legacy-peer-deps; npm 10 needs it)
-npm test               # 234 tests: rating, analysis, hashes, Worker routes on local D1, end-to-end export
+npm test               # 239 tests: rating, analysis, hashes, Worker routes on local D1, end-to-end export
 npm run typecheck
 npm run build          # typecheck, then pages into dist/ (so the deploy cannot ship a type error)
 npm run test:ui        # browser smoke test, 93 checks on a throwaway database (needs Playwright; not part of npm test or the deploy)

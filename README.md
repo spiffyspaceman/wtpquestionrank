@@ -73,7 +73,11 @@ which carry a Turnstile token; POST needs `Origin: https://PROD_HOST`):
   signed in and keeps its role. The address is not verified and no email is sent: it works as a username. The page
   sends the email alone first; for an address that is new the answer is `needProfile` (nothing is stored), and the
   page then asks for the role and optional name.
-  - The throttle is 10 a day per SHA-256 of a daily salt and the client IP.
+  - The throttle is 10 wrong tries a day per SHA-256 of a daily salt and the client's network (an IPv4 address, or an
+    IPv6 address cut to its /64). `/api/join` also counts new addresses: 20 a day per network, counted when an
+    address not on file is first typed and again when its sign-up completes (owner decision, 9 Dec 2026).
+  - Voter GETs that a browser marks as coming from another site (`Sec-Fetch-Site` other than `same-origin`) are
+    refused, since opening the leaderboard marks it seen.
   - The cookie is `__Host-wtpqr`: HttpOnly, Secure, SameSite=Lax, 90 days.
 - `GET /api/me`, `GET /api/batch`, `POST /api/vote`, `POST /api/correct`, `POST /api/skip`, `POST /api/signout`,
   `GET /api/leaderboard?pool=`.

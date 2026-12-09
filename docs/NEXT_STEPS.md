@@ -53,18 +53,16 @@ that" for email sign-up).** On `main` as of 9 Dec 2026, `npm test` passes 224 te
   shown; five footnote slips are corrected.
 - Fixes from the code reviews, and the tests that guard them (`docs/AUDIT_2026-11-25_launch.md`).
 
-## Audit of 9 Dec 2026: on a branch, waiting for the owner
+## Audit of 9 Dec 2026
 
-`docs/AUDIT_2026-12-09.md` has the findings. The fixes are on branch `claude/vibrant-sagan-fjxrxt` in a pull request,
-not merged: `npm test` passes 234 tests there and the browser smoke test 93 checks. Merging deploys them. For the
-owner:
-1. **Review and merge the pull request.** Voters will notice the type scale (buttons, pills and headings now sit on
-   one scale with the body text), Sign out on every page, "votes" in place of "pairs judged", and "Sign in" on the
-   sign-in button. No study rule changes; two leaderboard details now follow the existing "unranked shows nothing"
-   rule more strictly (see the audit, finding 3).
-2. **Decide proposals P1 to P8** in the audit. P1 (a sign-up throttle) and P2 (whether students may narrow their
-   set) matter most.
-3. **Read the cross-unit and bridge counts in Study health** before the next growth step (the audit's last section).
+`docs/AUDIT_2026-12-09.md` has the findings. Its fixes were merged to `main` on 9 Dec at the owner's word
+(`b4f39b3`), and Cloudflare's production build succeeded. Since then:
+- **P1, the sign-up throttle,** is built at the owner's word on branch `claude/vibrant-sagan-fjxrxt`: 20 new-address
+  requests per network a day, IPv6 counted by /64, and new sign-ups by link and day in Study health. `npm test`
+  passes 239 tests there. Merging deploys it.
+- **P2** is declined: students keep "Narrow your set" as it is.
+- **For the owner:** decide P3 to P8 when convenient, and read the cross-unit and bridge counts in Study health
+  before the next growth step (the audit's last section).
 
 ## Voting is open (25 Nov 2026, 21:13 UTC)
 
