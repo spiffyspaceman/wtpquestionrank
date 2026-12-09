@@ -7,6 +7,7 @@ pre-registered study in `PREREG_Human_vs_LLM.md`. Owner: Sean. Write to him plai
 ## Start here
 
 - **"What are the next steps?"** Answer from `docs/NEXT_STEPS.md`, and keep it current as steps finish.
+- **Latest audit:** `docs/AUDIT_2026-12-09.md` (fixes, and proposals P1 to P8 that wait for the owner).
 - **Why things are the way they are:** `README.md` (design, guards, Cloudflare facts checked 24 Nov 2026),
   `docs/BUILD_STEPS.md` and `docs/SPEC.md` (the plan), `docs/wtp-question-rank-build-brief.md` (original brief),
   `DEVIATIONS.md` (every change to the pre-registered design, with dates).
@@ -103,10 +104,10 @@ pre-registered study in `PREREG_Human_vs_LLM.md`. Owner: Sean. Write to him plai
 
 ```
 npm ci                 # install (.npmrc sets legacy-peer-deps; npm 10 needs it)
-npm test               # 224 tests: rating, analysis, hashes, Worker routes on local D1, end-to-end export
+npm test               # 234 tests: rating, analysis, hashes, Worker routes on local D1, end-to-end export
 npm run typecheck
 npm run build          # typecheck, then pages into dist/ (so the deploy cannot ship a type error)
-npm run test:ui        # browser smoke test, 85 checks on a throwaway database (needs Playwright; not part of npm test or the deploy)
+npm run test:ui        # browser smoke test, 93 checks on a throwaway database (needs Playwright; not part of npm test or the deploy)
 npm run premerge       # all of the above in order; run it before merging anything that touches src/web
 NODE_USE_ENV_PROXY=1 node scripts/dev-local.mjs   # local site on :8787 (needs .dev.vars; see README)
 ```

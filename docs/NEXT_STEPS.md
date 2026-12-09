@@ -21,9 +21,8 @@ read unless it says otherwise; later reads are in the sections below.
   sign-up; see "Voting is open".)
 
 **Merged to `main` on 25 and 26 Nov 2026 at the owner's word ("build, merge, and ship", and later "build and ship
-that" for email sign-up).** As of 9 Dec 2026, `npm test` passes 224 tests and the typecheck passes; `CLAUDE.md` gives
-the browser smoke test as 85 checks (not rerun on 9 Dec: this environment has no Playwright). A push to `main`
-deploys; what went live:
+that" for email sign-up).** On `main` as of 9 Dec 2026, `npm test` passes 224 tests, the typecheck passes, and the browser smoke test passes
+85 checks. A push to `main` deploys; what went live:
 - **Voting page** (26 Nov, commit `9b30981`): more room after the stem and between bullets, and the reasons as an
   even two-column grid of tiles, each with a small box that fills when chosen. Same labels, order, limit of two and
   keys.
@@ -53,6 +52,19 @@ deploys; what went live:
 - One question with a cut-off bullet is held out of play; two footnote details that gave away level or year are not
   shown; five footnote slips are corrected.
 - Fixes from the code reviews, and the tests that guard them (`docs/AUDIT_2026-11-25_launch.md`).
+
+## Audit of 9 Dec 2026: on a branch, waiting for the owner
+
+`docs/AUDIT_2026-12-09.md` has the findings. The fixes are on branch `claude/vibrant-sagan-fjxrxt` in a pull request,
+not merged: `npm test` passes 234 tests there and the browser smoke test 93 checks. Merging deploys them. For the
+owner:
+1. **Review and merge the pull request.** Voters will notice the type scale (buttons, pills and headings now sit on
+   one scale with the body text), Sign out on every page, "votes" in place of "pairs judged", and "Sign in" on the
+   sign-in button. No study rule changes; two leaderboard details now follow the existing "unranked shows nothing"
+   rule more strictly (see the audit, finding 3).
+2. **Decide proposals P1 to P8** in the audit. P1 (a sign-up throttle) and P2 (whether students may narrow their
+   set) matter most.
+3. **Read the cross-unit and bridge counts in Study health** before the next growth step (the audit's last section).
 
 ## Voting is open (25 Nov 2026, 21:13 UTC)
 
