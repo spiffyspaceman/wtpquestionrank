@@ -17,11 +17,13 @@
         <nav>
           <span id="who" class="who"></span>
           <a id="boardLink" href="/board" hidden>Leaderboard</a>
+          <button id="signOut" class="link" type="button">Sign out</button>
           <button id="themeToggle" class="switch" type="button" role="switch" aria-checked="false"><span class="switch-label">Night</span><span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span></button>
         </nav>
       </header>
 
       <p id="msg" class="notice" role="alert" hidden></p>
+      <p id="loading" class="status-line" role="status"></p>
 
       <h1 class="sr-only">Vote</h1>
       <!-- The judge's set, and a way to narrow it mid-batch (owner decisions, 26 Nov 2026). -->
@@ -83,6 +85,7 @@
         <p id="betweenText"></p>
         <div class="actions">
           <button id="more" class="primary" type="button">Keep going</button>
+          <a id="seeBoard" class="button" href="/board" hidden>See the leaderboard</a>
           <button id="backFromDone" type="button">Back to this batch</button>
           <a id="stop" class="button" href="/start">Stop for now</a>
         </div>

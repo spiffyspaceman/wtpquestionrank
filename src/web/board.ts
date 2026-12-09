@@ -303,7 +303,7 @@ function chartTable(head: string[], body: (string | number)[][], numeric: number
 }
 
 function chartWidth(): number {
-  return Math.max(300, Math.round($("#chart").clientWidth || 640));
+  return Math.max(240, Math.round($("#chart").clientWidth || 640));
 }
 
 /** Rows for the charts: ranked questions only. An unranked question has no rating to chart. */
@@ -611,7 +611,7 @@ function heatCell(share: number | null, n: number, what: string): HTMLElement {
 const CHARTS: Record<string, () => void> = { groups: renderGroups, scatter: renderScatter, dist: renderDist, h2h: renderH2H };
 function renderChart(): void {
   const which = CHARTS[setting("chart", "groups")] ? setting("chart", "groups") : "groups";
-  for (const k of Object.keys(CHARTS)) $(`#tab-${k}`).setAttribute("aria-selected", String(k === which));
+  for (const k of Object.keys(CHARTS)) $(`#tab-${k}`).setAttribute("aria-pressed", String(k === which));
   $("#chartNote").textContent = "";
   hideTip();
   CHARTS[which]();
@@ -780,8 +780,9 @@ function fillFilters(): void {
 
 // ---------- load ----------
 
+const loadingLine = $("#loading");
 async function load(p?: string, round?: string): Promise<void> {
-  if ($("#content").hidden) say(msg, "Loading the leaderboard");
+  if ($("#content").hidden) loadingLine.textContent = "Loading the leaderboard";
   let b: Board;
   try {
     const q = new URLSearchParams();
@@ -790,6 +791,7 @@ async function load(p?: string, round?: string): Promise<void> {
     if (r) q.set("round", r);
     b = await api<Board>("/api/leaderboard" + (q.size ? `?${q}` : ""));
   } catch (err) {
+    loadingLine.textContent = "";
     if (err instanceof ApiError && err.status === 404) return location.replace("/");
     // The board asked for is not open in this round (too few voters behind it): show whichever one is.
     if (err instanceof ApiError && err.body.error === "pool_too_small" && p) return load(undefined, round);
@@ -797,10 +799,16 @@ async function load(p?: string, round?: string): Promise<void> {
       show($("#content"), false);
       return say(msg, `The leaderboard opens once ${err.body.need} people have voted. Check back soon.`, "warn");
     }
-    if (err instanceof ApiError && err.body.error === "locked")
-      return say(msg, `The leaderboard opens after ${err.body.unlockAt} votes. You have ${err.body.votes} so far.`, "warn");
+    if (err instanceof ApiError && err.body.error === "locked") {
+      const at = Number(err.body.unlockAt), have = Number(err.body.votes);
+      say(msg, `The leaderboard opens at ${at} votes. You have ${count(have, "vote", "votes")}: ${Math.max(0, at - have)} to go.`, "warn");
+      // The way to open it, right where the reader is told it is shut.
+      msg.append(" ", el("a", { class: "button primary", href: "/vote" }, "Vote now"));
+      return;
+    }
     return say(msg, "Could not load the leaderboard. Try again.", "error");
   }
+  loadingLine.textContent = "";
   say(msg, "");
   board = b;
   allRows = b.rows;
@@ -882,4 +890,9 @@ if (filter) ($("#filterBox") as HTMLDetailsElement).open = true;
 
 $("#roundSel").addEventListener("change", () => void load(board?.pool, $<HTMLSelectElement>("#roundSel").value));
 
+// The masthead names the viewer's role, as on the other voter pages. Asked alongside the board, not before it.
+void api<{ role: string }>("/api/me").then(
+  (me) => ($("#who").textContent = me.role),
+  () => undefined,
+);
 void load();

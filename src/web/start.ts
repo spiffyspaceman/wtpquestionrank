@@ -21,13 +21,6 @@ const keysOn = $<HTMLInputElement>("#keysOn");
 keysOn.checked = shortcutsOn();
 keysOn.addEventListener("change", () => setShortcuts(keysOn.checked));
 
-// Sign out on this device only. Whatever the answer, the sign-in page is the place to land.
-$("#signOut").addEventListener("click", () => {
-  void api("/api/signout", { body: {} })
-    .catch(() => undefined)
-    .then(() => location.replace("/"));
-});
-
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 async function init(): Promise<void> {
@@ -40,7 +33,7 @@ async function init(): Promise<void> {
   $("#who").textContent = me.role;
   show($("#boardLink"), me.unlocked);
   $("#votes").textContent = String(me.votes);
-  $("#votesWord").textContent = plural(me.votes, "pair judged", "pairs judged");
+  $("#votesWord").textContent = plural(me.votes, "vote", "votes");
 
   const open = me.open;
   $("#roundLine").textContent = open ? "" : me.ended ? "Voting has ended. Thank you for your votes." : "Voting has not opened yet.";
@@ -50,7 +43,7 @@ async function init(): Promise<void> {
     unlock.replaceChildren("The leaderboard is open to you. ", Object.assign(document.createElement("a"), { href: "/board", textContent: "See it" }), ".");
   } else {
     const left = me.unlockAt - me.votes;
-    unlock.textContent = `The leaderboard opens after ${me.unlockAt} pairs: ${left} to go.`;
+    unlock.textContent = `The leaderboard opens at ${me.unlockAt} votes: ${left} to go.`;
     const bar = $<HTMLProgressElement>("#unlockBar");
     bar.max = me.unlockAt;
     bar.value = me.votes;
@@ -65,7 +58,7 @@ async function init(): Promise<void> {
     $("#task").after($("#tally"));
     show($("#tallyH"), false);
     show($("#unlockMeter"), false);
-    unlock.textContent = `The leaderboard opens after ${me.unlockAt} pairs.`;
+    unlock.textContent = `The leaderboard opens at ${me.unlockAt} votes.`;
     const h = $("#taskH");
     h.classList.add("h1");
     h.setAttribute("role", "heading");

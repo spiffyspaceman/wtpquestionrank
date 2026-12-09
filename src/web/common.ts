@@ -108,6 +108,28 @@ export function initTheme(): void {
 }
 initTheme();
 
+/** Wire the masthead's Sign out, if the page has one: this device only, and the sign-in page is where to land. */
+export function initSignOut(): void {
+  document.querySelector<HTMLButtonElement>("#signOut")?.addEventListener("click", () => {
+    void api("/api/signout", { body: {} })
+      .catch(() => undefined)
+      .then(() => location.replace("/"));
+  });
+}
+initSignOut();
+
+/** Mark the fields a message is about (aria-invalid, described by the message); an empty list clears the marks. */
+export function markInvalid(fields: HTMLElement[], describedBy: string): void {
+  for (const f of document.querySelectorAll<HTMLElement>("[aria-invalid]")) {
+    f.removeAttribute("aria-invalid");
+    if (f.getAttribute("aria-describedby") === describedBy) f.removeAttribute("aria-describedby");
+  }
+  for (const f of fields) {
+    f.setAttribute("aria-invalid", "true");
+    f.setAttribute("aria-describedby", describedBy);
+  }
+}
+
 // ---------- published footnotes (owner decision, 25 Nov 2026) ----------
 
 /** A footnote as the server sends it: text pieces, each with a link target or null. */

@@ -14,9 +14,15 @@
     <main>
       <header class="top">
         <a class="brand" href="/start">WTP Question Rank</a>
-        <nav><a href="/vote">Back to voting</a><button id="themeToggle" class="switch" type="button" role="switch" aria-checked="false"><span class="switch-label">Night</span><span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span></button></nav>
+        <nav>
+          <span id="who" class="who"></span>
+          <a href="/vote">Vote</a>
+          <button id="signOut" class="link" type="button">Sign out</button>
+          <button id="themeToggle" class="switch" type="button" role="switch" aria-checked="false"><span class="switch-label">Night</span><span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span></button>
+        </nav>
       </header>
       <p id="msg" class="notice" role="alert" hidden></p>
+      <p id="loading" class="status-line" role="status"></p>
       <div id="content" hidden>
         <div class="board-head">
           <h1>Leaderboard</h1>
@@ -37,13 +43,13 @@
         <!-- The chart comes first, then the top question and the top 5, which can open to 10 (owner decision, 26 Nov 2026). -->
         <section id="explore" class="explore" aria-labelledby="exploreH">
           <h2 id="exploreH">Explore</h2>
-          <div class="tabs charttabs" role="tablist" aria-label="Chart">
-            <button type="button" role="tab" id="tab-groups" aria-selected="true" aria-controls="panel">Groups</button>
-            <button type="button" role="tab" id="tab-scatter" aria-selected="false" aria-controls="panel">Any two</button>
-            <button type="button" role="tab" id="tab-dist" aria-selected="false" aria-controls="panel">Distribution</button>
-            <button type="button" role="tab" id="tab-h2h" aria-selected="false" aria-controls="panel">Head to head</button>
+          <div class="tabs charttabs" role="group" aria-label="Chart">
+            <button type="button" id="tab-groups" aria-pressed="true" aria-controls="panel">Groups</button>
+            <button type="button" id="tab-scatter" aria-pressed="false" aria-controls="panel">Any two</button>
+            <button type="button" id="tab-dist" aria-pressed="false" aria-controls="panel">Distribution</button>
+            <button type="button" id="tab-h2h" aria-pressed="false" aria-controls="panel">Head to head</button>
           </div>
-          <div id="panel" role="tabpanel">
+          <div id="panel">
             <div id="controls" class="controls"></div>
             <div id="chart" class="chart"></div>
             <p id="chartNote" class="muted small"></p>
