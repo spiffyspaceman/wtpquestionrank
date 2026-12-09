@@ -680,6 +680,15 @@ const COLS: { key: string; label: string; cls?: string; get: (r: Row) => number 
   { key: "won", label: "Won", cls: "num wide", get: (r) => (r.games && r.wins !== null ? r.wins / r.games : -1) },
 ];
 
+// A row's searchable text, lower-cased once per row rather than on every keystroke (rows are replaced, not changed,
+// when the board reloads, so a WeakMap entry never goes stale).
+const hayOf = new WeakMap<Row, string>();
+function haystack(r: Row): string {
+  let h = hayOf.get(r);
+  if (h === undefined) hayOf.set(r, (h = [tag(r), r.summary ?? "", r.stem, ...r.bullets, ...r.about.sources.map((s) => s.label)].join(" ").toLowerCase()));
+  return h;
+}
+
 function filtered(): Row[] {
   const q = ($<HTMLInputElement>("#q").value ?? "").trim().toLowerCase();
   const unit = $<HTMLSelectElement>("#fUnit").value, year = $<HTMLSelectElement>("#fYear").value;
@@ -690,8 +699,7 @@ function filtered(): Row[] {
     if (year && r.about.cycle !== year) return false;
     if (rankedOnly && r.rank === null) return false;
     if (!terms.length) return true;
-    const hay = [tag(r), r.summary ?? "", r.stem, ...r.bullets, ...r.about.sources.map((s) => s.label)].join(" ").toLowerCase();
-    return terms.every((t) => hay.includes(t));
+    return terms.every((t) => haystack(r).includes(t));
   });
   const col = COLS.find((c) => c.key === sortKey) ?? COLS[0];
   return out.sort((a, b) => {

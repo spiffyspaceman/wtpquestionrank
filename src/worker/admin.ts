@@ -130,7 +130,9 @@ async function loadItemFile(c: Context<AppEnv>, bytes: ArrayBuffer | Uint8Array)
       typeof i.id !== "string" ||
       !/^[A-Za-z0-9._-]{1,64}$/.test(i.id) ||
       !["State", "NF", "NI", "Regional"].includes(i.level) ||
+      // A school year, as every published cycle is written ("2016-17"): the leaderboard sorts and groups by it.
       typeof i.cycle !== "string" ||
+      !/^\d{4}-\d{2}$/.test(i.cycle) ||
       !Number.isInteger(i.unit) ||
       i.unit < 1 ||
       i.unit > 6 ||
@@ -139,8 +141,10 @@ async function loadItemFile(c: Context<AppEnv>, bytes: ArrayBuffer | Uint8Array)
       i.q > 9 ||
       typeof i.stem !== "string" ||
       !i.stem.trim() ||
+      // A hearing question has a stem and at least one follow-up bullet, none of them blank.
       !Array.isArray(i.bullets) ||
-      !i.bullets.every((b) => typeof b === "string") ||
+      i.bullets.length < 1 ||
+      !i.bullets.every((b) => typeof b === "string" && b.trim() !== "") ||
       typeof i.source !== "string",
   );
   if (bad.length) return [{ error: "bad_items", ids: bad.map((i) => i?.id ?? "?") }, 400];
@@ -178,17 +182,27 @@ async function loadItemFile(c: Context<AppEnv>, bytes: ArrayBuffer | Uint8Array)
       : [db.prepare("UPDATE questions SET notes_json = ?1 WHERE id = ?2 AND COALESCE(notes_json, '') <> ?1").bind(noteJson[k] as string, i.id)],
   );
   // In chunks: D1 allows 100 bound parameters per query, and an item file can hold more questions than that.
-  const loadedHash = new Map<string, string>();
-  for (const part of chunks(items.map((i) => i.id))) {
-    const loaded = await db
-      .prepare(`SELECT id, text_sha256 FROM questions WHERE id IN (${part.map(() => "?").join(",")})`)
-      .bind(...part)
-      .all<{ id: string; text_sha256: string }>();
-    for (const q of loaded.results) loadedHash.set(q.id, q.text_sha256);
-  }
-  const conflicts = items.filter((i, k) => loadedHash.has(i.id) && loadedHash.get(i.id) !== hashes[k]).map((i) => i.id);
+  type Loaded = { id: string; text_sha256: string; level: string; cycle: string; unit: number; qnum: number };
+  const loaded = new Map<string, Loaded>();
+  const found = await db.batch<Loaded>(
+    chunks(items.map((i) => i.id)).map((part) =>
+      db.prepare(`SELECT id, text_sha256, level, cycle, unit, qnum FROM questions WHERE id IN (${part.map(() => "?").join(",")})`).bind(...part),
+    ),
+  );
+  for (const r of found) for (const q of r.results) loaded.set(q.id, q);
+  const conflicts = items.filter((i, k) => loaded.has(i.id) && loaded.get(i.id)!.text_sha256 !== hashes[k]).map((i) => i.id);
   if (conflicts.length)
     return [{ error: "text_conflict", message: "A loaded question has different text. Give the corrected text a new id.", ids: conflicts }, 409];
+  // Level, year, unit and number are kept as first loaded (the insert does nothing for a known id), so a file that
+  // gives a known id other ones is refused rather than silently disagreeing with the database.
+  const moved = items
+    .filter((i) => {
+      const q = loaded.get(i.id);
+      return q && (q.level !== i.level || q.cycle !== i.cycle || q.unit !== i.unit || q.qnum !== i.q);
+    })
+    .map((i) => i.id);
+  if (moved.length)
+    return [{ error: "meta_conflict", message: "A loaded question has a different level, year, unit or number. Give it a new id.", ids: moved }, 409];
 
   // The writes go out in small batches, each safe to repeat, so a large file never rides on one oversized
   // transaction and a load that stops part-way can simply be run again. Until the last step the set carries the
