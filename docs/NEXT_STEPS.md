@@ -21,8 +21,9 @@ read unless it says otherwise; later reads are in the sections below.
   sign-up; see "Voting is open".)
 
 **Merged to `main` on 25 and 26 Nov 2026 at the owner's word ("build, merge, and ship", and later "build and ship
-that" for email sign-up).** On `main` as of 9 Dec 2026, `npm test` passes 224 tests, the typecheck passes, and the browser smoke test passes
-85 checks. A push to `main` deploys; what went live:
+that" for email sign-up).** On `main` as of the 9 Dec audit merges (`c7680d3`), `npm test` passes 247 tests, the typecheck passes, and the
+browser smoke test passes 93 checks. A push to `main` deploys; what went live by 26 Nov (the 9 Dec work is in the
+next section):
 - **Voting page** (26 Nov, commit `9b30981`): more room after the stem and between bullets, and the reasons as an
   even two-column grid of tiles, each with a small box that fills when chosen. Same labels, order, limit of two and
   keys.
@@ -59,7 +60,7 @@ that" for email sign-up).** On `main` as of 9 Dec 2026, `npm test` passes 224 te
 (`b4f39b3`), and Cloudflare's production build succeeded. Since then:
 - **P1, the sign-up throttle,** was built and merged at the owner's word on 9 Dec (`08d226c`; production build
   succeeded): 20 new-address requests per network a day, IPv6 counted by /64, and new sign-ups by link and day in
-  Study health. `npm test` passes 239 tests.
+  Study health.
 - **P2** is declined: students keep "Narrow your set" as it is.
 - **P4 and P6** shipped on 9 Dec (migration 0013 locks the issued record; new export columns). P5 was dropped (the
   frozen schema forbids the value); P7 stays off (wrangler warns it conflicts with `run_worker_first`); P3 waits.
