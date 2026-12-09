@@ -7,7 +7,8 @@ comparison in `PREREG_Human_vs_LLM.md`.
 - **Address:** `wtpquestionrank.spiffyspaceman.com` (Workers Custom Domain).
 - **Stack:** one Cloudflare Worker (Hono) on D1, static pages built with Vite, tests in Vitest.
 - **Plan documents:** `docs/BUILD_STEPS.md` (what to build; wins over the brief), `docs/SPEC.md`,
-  `docs/wtp-question-rank-build-brief.md`.
+  `docs/wtp-question-rank-build-brief.md`, all of 24 Nov 2026. The owner decisions in `CLAUDE.md` and `DEVIATIONS.md`
+  win over all three.
 
 ## Frozen files
 
@@ -34,6 +35,8 @@ A change needs the owner's agreement and an entry in `DEVIATIONS.md` first.
 | `npm run typecheck` | TypeScript for the Node code, the Worker, the pages and the Worker tests. |
 | `npm run build` | Typecheck, then build the pages into `dist/`. |
 | `npm run dev` | Build, then `wrangler dev` with a local D1. |
+| `npm run analyze` | `tsx analysis/analyze.ts`: the registered analysis on a round's JSON export (flags as in `docs/NEXT_STEPS.md`). |
+| `npm run cf-typegen` | `wrangler types`: regenerates the Worker's binding types. |
 | `npm run premerge` | `npm test`, `npm run build` and `npm run test:ui`, in order. |
 | `npm run test:ui` | Browser smoke test of the voting flow against a local copy (needs Playwright and a built `dist/`). Not part of `npm test`. |
 | `node scripts/dev-local.mjs` | Like `wrangler dev`, but the Worker's outbound fetches go through Node (for sandboxes where only Node can reach the internet). |
@@ -58,7 +61,8 @@ The two Turnstile values are Cloudflare's always-pass test keys. Apply migration
 
 ## How it works
 
-**Voter API** (`/api`, JSON, production host only, POST bodies under 2 KB, POST needs `Origin: https://PROD_HOST`):
+**Voter API** (`/api`, JSON, production host only, POST bodies under 2 KB, or 4 KB for `/api/redeem` and `/api/join`,
+which carry a Turnstile token; POST needs `Origin: https://PROD_HOST`):
 
 - `POST /api/redeem`. Checks Turnstile (success, and that the token was solved on `PROD_HOST`), throttles wrong codes, looks up `HMAC-SHA256(CODE_PEPPER, code)` and sets the
   session cookie. What is typed may also be the email address of someone who signed up by email (below); a wrong
@@ -142,15 +146,19 @@ The two Turnstile values are Cloudflare's always-pass test keys. Apply migration
 - **Rebuild caches.** Recomputes `pair_counts` from `votes` (first presentations, revoked voters excluded).
 - **Exports.**
   - JSON in exactly the `RoundExport` shape of `analysis/analyze.ts`. The admin page fetches JSON and votes CSV in pages
-    of at most 2,000 votes and joins them in the browser, so no request's work grows with the round (Workers Free:
-    10 ms CPU per request). A test checks that the stitched files equal the one-shot routes byte for byte.
-  - CSV of votes, skips, ratings and voters (voters: label, role, revoked date, and the email address and name of
-    those who signed up by email). The voters CSV and the full backup are the only files that hold an address.
+    of at most 2,000 votes and joins them in the browser, so no request's work grows with the round (written for
+    Workers Free, 10 ms CPU per request; the Worker is now on Workers Paid per the owner's 25 Nov decision in
+    `CLAUDE.md`, which the owner is to confirm, `docs/NEXT_STEPS.md` step 0). A test checks that the stitched files equal the one-shot routes byte for byte.
+  - CSV of votes, skips, ratings, voters, reasons and corrections (voters: label, role, revoked date, and the email
+    address and name of those who signed up by email; `reasons.csv` and `corrections.csv` carry the voters' "Other"
+    notes, which go nowhere else but admin and the full backup). The voters CSV and the full backup are the only files that hold an address.
   - **Download full backup:** every table except the caches (`pair_counts`, `rating_snapshots`), `sessions`,
     `attempts` and `voters.code_hash`, read in pages of 1,000 rows and saved as one JSON file. It is the only export
     that holds `batches` and `batch_pairs` (seed, position, pairing reason, issue time).
   - A banner appears when no JSON export, votes CSV or backup is newer than 7 days.
-- **Voters table.** For each code: signed in yet, first-showing votes in the current round, votes to 20, last vote.
+- **Voters table.** For each code: signed in yet, first-showing votes in the current round, votes to the leaderboard
+  unlock (10 first votes counted over all rounds since 26 Nov, `DISPLAY.BOARD_UNLOCK_VOTES` in
+  `src/worker/display.ts`), last vote.
 - **Study health.** The data gate, a forecast (adult votes still needed and the pace), votes per day, reasons, rater
   flags. Counts only.
 

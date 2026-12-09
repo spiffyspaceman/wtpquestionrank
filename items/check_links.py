@@ -9,8 +9,10 @@ For each address: is the page there, and are the quoted words on it? Statuses:
   dead       the site answered that the page is gone (404 or 410), or the domain no longer exists.
   unchecked  no answer could be had from here: the network refused the host, the site turned away an automated
              reader (401, 403, 202, 429), it timed out, or it answered some other way.
-A "replacement" is never written by this script. Add one by hand, only after opening the new page and finding the
-quoted words on it; the site then shows that address in place of the published one.
+A "replacement" is never written by this script. Add one only after opening the new page and finding the quoted
+words on it; the site then shows that address in place of the published one. items/find_replacements.py (a one-off
+of 25 Nov 2026) searched for candidates into items/replacement_candidates.json and wrote the replacements that were
+opened and confirmed; this script keeps a record's "replacement" as it finds it.
 
 The site (src/worker/notes.ts) links an address when it is "ok", shows a "replacement" in place of a dead address,
 drops a dead address that has none, and shows an unchecked address as plain text unless its record says "link": true
@@ -23,6 +25,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "links.json")
@@ -66,18 +69,21 @@ def quote_on_page(page_words, quotes):
 
 
 def fetch(url):
-    p = subprocess.run(["curl", "-sS", "-L", "--max-time", "30", "-A", UA, "-o", "/tmp/_link_body", "-w", "%{http_code}", url],
-                       capture_output=True, text=True)
-    code = p.stdout.strip()[-3:]
-    err = p.stderr.strip().splitlines()[-1] if p.stderr.strip() else ""
-    body = ""
-    if code == "200" and os.path.exists("/tmp/_link_body"):
-        raw = open("/tmp/_link_body", "rb").read()
-        if raw[:4] == b"%PDF":
-            body = subprocess.run(["pdftotext", "/tmp/_link_body", "-"], capture_output=True).stdout.decode("utf-8", "replace")
-        else:
-            body = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", raw.decode("utf-8", "replace"), flags=re.S | re.I)
-            body = re.sub(r"<[^>]+>", " ", body)
+    # A fresh temporary directory per address, so no earlier page's body can be read as this one's.
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "body")
+        p = subprocess.run(["curl", "-sS", "-L", "--max-time", "30", "-A", UA, "-o", path, "-w", "%{http_code}", url],
+                           capture_output=True, text=True)
+        code = p.stdout.strip()[-3:]
+        err = p.stderr.strip().splitlines()[-1] if p.stderr.strip() else ""
+        body = ""
+        if code == "200" and os.path.exists(path):
+            raw = open(path, "rb").read()
+            if raw[:4] == b"%PDF":
+                body = subprocess.run(["pdftotext", path, "-"], capture_output=True).stdout.decode("utf-8", "replace")
+            else:
+                body = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", raw.decode("utf-8", "replace"), flags=re.S | re.I)
+                body = re.sub(r"<[^>]+>", " ", body)
     return code, err, body
 
 
@@ -97,7 +103,9 @@ def main():
         if old.get("status") == "ok" and "--all" not in sys.argv:
             continue
         code, err, body = fetch(url)
-        rec = dict(old, http=code, checked=today, questions=sorted({i["id"] for i in by_url[url]}))
+        # "why" explains an unchecked status only; a record that is now ok or dead must not keep an old one.
+        rec = {k: v for k, v in old.items() if k != "why"}
+        rec.update(http=code, checked=today, questions=sorted({i["id"] for i in by_url[url]}))
         if code == "200":
             rec["status"] = "ok"
             rec["quote_found"] = quote_on_page(words(body), [q for i in by_url[url] for q in quotes_for(i)])

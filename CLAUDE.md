@@ -30,9 +30,10 @@ pre-registered study in `PREREG_Human_vs_LLM.md`. Owner: Sean. Write to him plai
   address on file be given the Student role (the Worker refuses it). No phone numbers for anyone. The
   address is not verified and the site sends no email; do not add sending without the owner's yes. **One more
   exception (owner, 25 Nov 2026):** the "Other" reason may carry the voter's own explanation of a pick, at most 20 words, for every
-  voter, students included. It lives only in `vote_other`, is shown only in admin and `reasons.csv`, and never on
-  another voter's page (a voter sees their own note when they go Back within their current batch; owner, 25 Nov
-  2026). No other free-text field without the owner's yes.
+  voter, students included. It lives only in `vote_other` (and `correction_other` for a changed answer), goes only to
+  admin, `reasons.csv`, `corrections.csv` (`other_note`) and the full backup, and never to another voter's page (a
+  voter sees their own note when they go Back within their current batch; owner, 25 Nov 2026). No other free-text
+  field without the owner's yes.
 - **No analytics, no third-party scripts except Turnstile.** The CSP enforces it.
 - **The news reader is off limits:** `reader.spiffyspaceman.com`, repo `spiffyspaceman/reader`, the Cloudflare Worker
   `reader-email` and its Vultr server. Don't read, fetch, touch or reuse any of it, even to compare.
@@ -44,29 +45,29 @@ pre-registered study in `PREREG_Human_vs_LLM.md`. Owner: Sean. Write to him plai
 
 | Date | Decision |
 |---|---|
-| 24 Nov | Test votes go in Round 1 itself with throwaway codes that are then revoked (the analysis excludes revoked codes). |
+| 24 Nov | Test votes go in Round 1 itself with throwaway codes that are then revoked (the analysis excludes revoked codes). (Superseded 25 Nov: Round 1 was dropped and closed as "Test"; see "Supersedes the Round 2 rows" and the "Test" row.) |
 | 24 Nov | `server_ms` is time on each pair, not since the batch was issued (DEVIATIONS.md, clarification). |
 | 24 Nov | Admin login is Cloudflare Access with a one-time PIN; the Worker verifies the Access token itself. |
-| 25 Nov | Design: Schola (TeX Gyre Schola, self-hosted as "WTPQR Schola"), regular and italic only, no bold, no all-caps or small caps, minimal hint text. Colour: burgundy (oxblood on warm stone). |
-| 25 Nov | No email or phone accounts. Sign-in is a personal code or a one-tap invite link (`/#CODE`); the owner assigns roles. |
+| 25 Nov | Design: Schola (TeX Gyre Schola, self-hosted as "WTPQR Schola"), regular and italic only, no bold, no all-caps or small caps, minimal hint text. Colour: burgundy (oxblood on warm stone). (Colour superseded 25 Nov late: see "Colour: supersedes burgundy".) |
+| 25 Nov | No email or phone accounts. Sign-in is a personal code or a one-tap invite link (`/#CODE`); the owner assigns roles. (Superseded 25 Nov evening, for adults: see email sign-up.) |
 | 25 Nov | Codes are derived from `CODE_PEPPER` and the voter id so admin can show them again; only the hash is stored. |
 | 25 Nov | Cloudflare's zone-wide Web Analytics beacon is left in place; the site's CSP blocks it. |
 | 25 Nov | Leaderboard (only) shows year, unit, number and confirmed sources, plus unit and year averages (DEVIATIONS.md). |
 | 25 Nov | Leaderboard unlock stays at 20 votes. (Superseded 26 Nov: 10 votes.) |
-| 25 Nov | Every published WTP question becomes Round 2, after Round 1; Round 1 stays the pre-registered 36. |
+| 25 Nov | Every published WTP question becomes Round 2, after Round 1; Round 1 stays the pre-registered 36. (Superseded 25 Nov later: see "Supersedes the Round 2 rows".) |
 | 25 Nov | After sign-in, voters land on `/start`: votes cast, unlock progress, start or continue a batch, hearing format, criterion, and judging guidance paraphrased from CCE's Toolkit without attribution (DEVIATIONS.md). |
 | 25 Nov | Optional reason pills, up to two of nine fixed codes per vote, in `vote_reasons` (migration 0002), exported as `reasons.csv` (DEVIATIONS.md). Tapping a question card or its button chooses it; the other side fades, reasons appear, and Next sends the vote. |
 | 25 Nov | "Other" pill (counts as one of the two reasons) with an optional explanation of at most 20 words, for every voter, in `vote_other` (migration 0003). The owner lifted the no-free-text rule for this field only. |
 | 25 Nov | Back and Forward within the current batch; a changed answer is appended to `vote_corrections` (migration 0004) and counts everywhere through the views `votes_effective` and `vote_reasons_effective`. Read votes through those views, never `votes` directly, wherever the winner, close call or reasons matter. |
 | 25 Nov | Reason pills are comparative ("Why is A better?"; "Forces a clearer position"); codes unchanged. |
-| 25 Nov | Leaderboard: top question in full, #2–#10 beside an Explore panel (groups, any two variables, distribution, head-to-head), then a searchable, sortable, paged list. Tags read "2024-25 U4Q1". Per-question reason counts are shown to voters; Other notes never are. |
+| 25 Nov | Leaderboard: top question in full, #2–#10 beside an Explore panel (groups, any two variables, distribution, head-to-head), then a searchable, sortable, paged list. (Layout superseded 26 Nov: see "Leaderboard order and topic labels".) Tags read "2024-25 U4Q1". Per-question reason counts are shown to voters; Other notes never are. |
 | 25 Nov | Admin "Study health": data gate, votes per day, reasons given, rater flags. Report only; no §7 measure (no repeat agreement) before the analysis. |
 | 25 Nov | After the audit (`docs/AUDIT_2026-11-25.md`): a vote cast before the leaderboard cannot be changed once the voter has opened it (DEVIATIONS.md). |
 | 25 Nov | Voters get a Sign out link on `/start`; sessions stay 90 days. |
 | 25 Nov | The unchosen question keeps full-ink text after a pick; letter and number keys can be switched off on `/start`; four short status lines on the voting page and leaderboard (DEVIATIONS.md). |
-| 25 Nov | Round 2 runs as six rounds, one per unit (about 70 questions each), with one linked fit offline. A single 420-question round needs far more CPU per batch than the Free plan allows. |
-| 25 Nov (later) | **Supersedes the Round 2 rows above.** The owner wants every published question from the last 20 years (State and National Finals) open to voters now, and Round 1 dropped: it is frozen without reaching its gate when the first large round opens, so the pre-registered comparison reports no verdict (PREREG §9). Rounds of about 35 questions, one per unit and level, on the Free plan. Texts come from CCE's own published files only. |
-| 25 Nov (later) | Several rounds are open at once and the site assigns each new batch to the open round with the fewest batches (migration 0005). Voters cannot choose a round and never see a round name outside the leaderboard. The unlock is 20 first votes over all rounds; `after_board` and the correction lock are per round (`round_board_seen`). Round 1 stays open until the first unit round is ready. |
+| 25 Nov | Round 2 runs as six rounds, one per unit (about 70 questions each), with one linked fit offline. A single 420-question round needs far more CPU per batch than the Free plan allows. (Superseded 25 Nov later: see "Supersedes the Round 2 rows", then one round, "All questions".) |
+| 25 Nov (later) | **Supersedes the Round 2 rows above.** The owner wants every published question from the last 20 years (State and National Finals) open to voters now, and Round 1 dropped: it is frozen without reaching its gate when the first large round opens (in the event closed, not frozen; see the "Test" row), so the pre-registered comparison reports no verdict (PREREG §9). Rounds of about 35 questions, one per unit and level, on the Free plan. (Rounds of about 35 superseded 25 Nov latest: see one round, "All questions".) Texts come from CCE's own published files only. |
+| 25 Nov (later) | Several rounds are open at once and the site assigns each new batch to the open round with the fewest batches (migration 0005). Voters cannot choose a round and never see a round name outside the leaderboard. The unlock is 20 first votes over all rounds (superseded 26 Nov: 10 votes); `after_board` and the correction lock are per round (`round_board_seen`). Round 1 stays open until the first unit round is ready. (Superseded 25 Nov latest: see the "Test" row.) |
 | 25 Nov (latest) | **Supersedes "rounds of about 35" above.** Every question goes in one round ("All questions"), for one ranking on one scale, and the owner moves the Worker to the Workers Paid plan to carry it: a new batch costs about 0.2 s of CPU at 324 questions, 0.65 s at 540 and 2 s at 720 (Node timings), against 10 ms on Free. Do not open that round on the Free plan. Several-open-rounds support stays (Round 1 beside it until frozen). |
 | 25 Nov (latest) | The "All questions" set is open-ended (migration 0006): later PDFs are transcribed and added to the same set and round, dated; a set only grows and loaded text never changes. The launch set can never be opened up. So the missing cycles do not block opening the round. |
 | 25 Nov (latest) | The first round ("Round 1" in older notes, id `C5TW5gelpkQa`) is renamed **"Test"**. The big round is one standing round that keeps growing; voters never see its name while it is the only round with a board, so close (not freeze) "Test" when the big round opens. Admin can rename any round. |
@@ -78,20 +79,20 @@ pre-registered study in `PREREG_Human_vs_LLM.md`. Owner: Sean. Write to him plai
 
 | 25 Nov (audit) | **The full round opens in stages** (migration 0008, `src/worker/staging.ts`), because the owner expects fewer than 25 voters: the 36 launch questions first, then 24 at a time in a balanced shuffled order, whenever every question in play has 12 adult comparisons. One round, one scale; the frozen pairing code is handed the questions in play. The owner can stop the automatic growth or add a group by hand in admin; a question in play never leaves. The leaderboard lists only questions in play. |
 | 25 Nov (audit) | An unranked question (under 10 comparisons; 5 since 26 Nov) shows its comparison count only; the Worker sends no rating, range or win count for it. |
-| 25 Nov (audit) | A role's own board appears once three voters in that role have voted in the round; the adults board always shows. |
-| 25 Nov (audit) | On a first visit `/start` puts the task and guidance before the Start button; returning voters see the count first. |
+| 25 Nov (audit) | A role's own board appears once three voters in that role have voted in the round; the adults board always shows. (Superseded 25 Nov late: no wait; see "Supersedes the two 'waits for three voters' rows".) |
+| 25 Nov (audit) | On a first visit `/start` puts the task and guidance before the Start button; returning voters see the count first. (Superseded 25 Nov late: Start comes before the guidance; see the late `/start` row.) |
 | 25 Nov (audit) | State 2019-20 U1Q1 is held out of play (`HELD` in `staging.ts`): its second bullet was cut off in transcription. The corrected text goes in under a new id when the owner sends the PDF page. |
 | 25 Nov (audit) | Footnotes: the "sponsored by" line of a special question and its marker are not shown; one address loses its download stamp. Both gave away level or year. |
 | 25 Nov (audit) | The leaderboard leads with rank: "#1" is the large figure and the rating sits beside it in small type (top card, list and table). |
 | 25 Nov (audit) | A skipped pair later voted on is one trial toward the 20-trial repeat gap. One swapped repeat per batch stays. |
-| 25 Nov (audit) | The adults board, like a role board, waits for three voters in the round; a voter with no open board is told so and nothing is marked seen. |
-| 25 Nov (audit) | Leaderboard layout: the list of #2 to #10 has the full width and the Explore charts follow it. Head-to-head counts go to the page added up by group, never per pair of questions. |
+| 25 Nov (audit) | The adults board, like a role board, waits for three voters in the round; a voter with no open board is told so and nothing is marked seen. (Superseded 25 Nov late: no wait; see "Supersedes the two 'waits for three voters' rows".) |
+| 25 Nov (audit) | Leaderboard layout: the list of #2 to #10 has the full width and the Explore charts follow it. (Layout superseded 26 Nov: see "Leaderboard order and topic labels".) Head-to-head counts go to the page added up by group, never per pair of questions. |
 | 25 Nov (evening) | **Supersedes "No email or phone accounts" and owner-assigned roles, for adults.** Sign-up by email through a sign-up link the owner makes in admin (`/join#WORD`; `src/worker/signup.ts`, migration 0009): address, optional name, and a self-chosen role (Judge, Coach, Teacher, Alumni, Other). No verification: the address is a username and the sign-in box takes a code or an email. The role is fixed once chosen; the owner can change it in admin. Students keep codes. Addresses appear in admin, the voters CSV and the backup only (DEVIATIONS.md). |
 | 25 Nov (late) | `/start`: on a first visit the Start button follows the task and comes before the guidance; for a returning voter it sits right under the count. |
 | 25 Nov (late) | Sign-up asks for the email alone; a known address is signed in at once, and only a new one is asked for a role and an optional name (`needProfile` from `/api/join`). |
 | 25 Nov (late) | **Colour: supersedes burgundy.** The navy, white, grey-blue and gold of the Nevada Center for Civic Engagement's mark (`#142954`, `#ffffff`, `#d0d9e2`, `#e49f33`), from the logo the owner supplied. By day navy is the working colour and gold is the masthead rule; at night the page is navy and gold does the work. Type and layout are unchanged. The Center's logo and name are not on the site; do not add them without the owner's yes. Tokens are at the top of `src/web/styles.css`; any change must pass the contrast scan. |
-| 25 Nov (late) | **Supersedes the two "waits for three voters" rows above.** Every board a voter may see (All adults and their own role) shows as soon as they have 20 votes; no wait for other voters. The wait is still in the code, off unless the Worker is given `BOARD_MIN_VOTERS` (the tests set it). |
-| 26 Nov | **Judges may choose units** (migration 0010, `src/worker/slice.ts`, `slicePlay` in `data.ts`): All questions (default) or some of Units 1 to 6 at State, Nationals or both, chosen on `/start`, from the next batch. In the staged round a slice is kept supplied (at least 12 of its questions in play and 10 new pairs for the judge; 6 join at a time, for everyone), unless the owner has switched growth off: then nothing joins but by his hand. No bridging pair. Every batch records its slice; `votes.csv` has `batch_slice`. The leaderboard keeps overall ranks and has a filter with the same boxes. Admin shows each voter's choice (read only) and cross-unit counts in Study health. |
+| 25 Nov (late) | **Supersedes the two "waits for three voters" rows above.** Every board a voter may see (All adults and their own role) shows as soon as they have 20 votes (superseded 26 Nov: 10 votes); no wait for other voters. The wait is still in the code, off unless the Worker is given `BOARD_MIN_VOTERS` (the tests set it). |
+| 26 Nov | **Judges may choose units** (migration 0010, `src/worker/slice.ts`, `slicePlay` in `data.ts`): All questions (default) or some of Units 1 to 6 at State, Nationals or both, chosen on `/start`, from the next batch. In the staged round a slice is kept supplied (at least 12 of its questions in play and 10 new pairs for the judge; 6 join at a time, for everyone), unless the owner has switched growth off: then nothing joins but by his hand. No bridging pair. (Superseded 26 Nov: see the bridge pair row.) Every batch records its slice; `votes.csv` has `batch_slice`. The leaderboard keeps overall ranks and has a filter with the same boxes. Admin shows each voter's choice (read only) and cross-unit counts in Study health. |
 | 26 Nov | The choice is called **"Narrow your set"** and sits right above Start, which names the set ("Start a batch: Units 4 and 5, Nationals only"). The voting page names the set with a Narrow link; applying a new set there, or changing it on `/start`, ends the rest of the waiting batch (`batches.ended_at`, migration 0011) and loads a fresh one. Ended pairs are neither votes nor skips and may be offered again; answers already given stay. A batch ends only when the set changes. |
 | 26 Nov | **Supersedes the 20-vote unlock and the 10-comparison rank, for the site only.** The leaderboard opens to a voter at 10 first votes, and a question shows a rank, rating, range and win count at 5 comparisons (`src/worker/display.ts`, `DISPLAY`). The frozen `src/rating/config.ts` keeps 20 and 10, and the analysis still ranks at 10 (DEVIATIONS.md). |
 | 26 Nov | **Supersedes "No bridging pair" in the 26 Nov units row.** A judge who narrows the set gets a box, ticked by default and set apart in the picker, "Include one pair from outside my units", with a line saying it helps rank units against one another. When ticked, each batch has nine pairs from the set (frozen pairing code, `size: 9`) and one bridge pair, one question from the set and one in play outside it, picked in `src/worker/bridge.ts` with the pairing code's information weight and put at a random place. The pair is not marked on the voting page; the set line says "plus one pair from outside it". Stored as `bridge: true` in the slice, `batch_pairs.bridge` (migration 0012), `bridge_pair` in `votes.csv`, and counted in Study health. A set saved before this has no bridge pair. |
@@ -116,13 +117,21 @@ NODE_USE_ENV_PROXY=1 node scripts/dev-local.mjs   # local site on :8787 (needs .
   board), `access.ts`, `auth.ts`, `guards.ts`, `exports.ts` and `export-shape.ts` (must match `RoundExport`),
   `pools.ts`, `reasons.ts` (pill codes), `health.ts` and `gate.ts` (study health), `staging.ts` (which questions
   are in play in a staged round, and which are held back), `signup.ts` (email sign-up and sign-up links), `slice.ts`
-  (the units and level a judge chose; no Workers types, so the pages import it too).
+  (the units and level a judge chose; no Workers types, so the pages import it too), `display.ts` (`DISPLAY`: the
+  site's 10-vote unlock and 5-comparison rank; no Workers types), `bridge.ts` (the bridge pair), `notes.ts` (footnotes
+  made ready to show, reading `items/links.json`), `summaries.ts` (topic labels from `items/summaries.json`),
+  `turnstile.ts` (server-side Turnstile check).
 - `src/web/`: the pages (sign-in `index`, sign-up `join`, voter home `start`, vote, board, admin) and `styles.css`. Fonts in `src/web/public/fonts/`.
 - `items/`: the frozen launch item file, `sources_v1.json` (confirmed quoted sources), `corpus.csv` (scores only),
   `transcribe.py` and `transcribed.json` (every question transcribed from CCE's PDFs; the PDFs themselves are not in
   the repo), `build_round_sets.py` and `rounds/all.json` (every question in one item file, bundled by
   `src/worker/builtin-sets.ts`), `corrections.json` (fixes made by eye against page images), `check_links.py` and
-  `links.json` (which footnote links were checked; read by `src/worker/notes.ts`).
+  `links.json` (which footnote links were checked; read by `src/worker/notes.ts`). `build_items.py` and `draw.py`
+  are the provenance of the pre-registered launch items (the draw of 24 and the build of the frozen file);
+  `find_replacements.py` and `replacement_candidates.json` are a one-off of 25 Nov 2026 that found and confirmed
+  replacements for dead footnote links.
+- `migrations/test/check_schema.py`: the first schema check, in plain SQLite; superseded by
+  `test/worker/schema.test.ts`.
 - `test/worker/` (workerd, local D1) and `test/node/` (hashes, export shape, end-to-end with Miniflare). In a test, a
   request can switch the old wait back on with `env: { BOARD_MIN_VOTERS: "3" }`; `quorum()` in
   `test/worker/helpers.ts` adds two voters (it dates from when the wait was on, and many counts rest on it).
@@ -131,6 +140,15 @@ NODE_USE_ENV_PROXY=1 node scripts/dev-local.mjs   # local site on :8787 (needs .
 - Production: Cloudflare Worker `wtpquestionrank`, D1 database `wtpquestionrank` (id in `wrangler.jsonc`), secrets
   `CODE_PEPPER` and `TURNSTILE_SECRET` (values never in the repo). Never change `CODE_PEPPER` mid-round: every code
   and link would stop working.
+
+## Words used here
+
+- **slice:** the units and level a voter chose to judge ("Narrow your set" on the page; `voters.slice_json`,
+  `batches.slice_json`, `batch_slice` in `votes.csv`).
+- **set:** an item set (`item_sets`), such as `all-questions-v1`; not a voter's slice.
+- **judge:** the Judge role, not any voter.
+- **NF:** National Finals, written "Nationals" in voter copy.
+- **comparisons:** the `games` column in `ratings.csv`.
 
 ## Traps already hit
 
@@ -153,8 +171,11 @@ NODE_USE_ENV_PROXY=1 node scripts/dev-local.mjs   # local site on :8787 (needs .
 - Adding questions: put the new PDF (or text extract) with the others, run `items/transcribe.py` on all of them,
   then `items/build_round_sets.py` and `items/check_links.py`, add a topic label for each new question to
   `items/summaries.json` (a test fails without one), run the tests, merge; the owner then presses **Load or
-  update the full question set** in admin. The uploaded PDFs live outside the repo and are gone when a session ends,
-  so the owner sends them again or `transcribed.json` is extended from the new file alone.
+  update the full question set** in admin. The uploaded PDFs live outside the repo and are gone when a session ends.
+  Plain `items/transcribe.py <files>` rewrites `transcribed.json` from the files given alone, so with only the new
+  file in hand run `python3 items/transcribe.py --add <new file>`: it keeps every question already there untouched,
+  adds the new ones by id, and refuses (writing nothing) if a question already there would get a different stem or
+  bullets. A corrected text needs a new id.
 - A footnote correction changes `items/rounds/all.json` but adds no question, so admin shows "corrected footnotes to
   load"; the owner presses the same Load button. Footnotes may change after loading; stems and bullets may not.
 - Tests in one file share a database (rounds and sets made by an earlier test are still there). Close other rounds
