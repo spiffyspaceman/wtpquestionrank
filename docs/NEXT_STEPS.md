@@ -61,7 +61,9 @@ that" for email sign-up).** On `main` as of 9 Dec 2026, `npm test` passes 224 te
   succeeded): 20 new-address requests per network a day, IPv6 counted by /64, and new sign-ups by link and day in
   Study health. `npm test` passes 239 tests.
 - **P2** is declined: students keep "Narrow your set" as it is.
-- **For the owner:** decide P3 to P8 when convenient, and read the cross-unit and bridge counts in Study health
+- **P4 and P6** shipped on 9 Dec (migration 0013 locks the issued record; new export columns). P5 was dropped (the
+  frozen schema forbids the value); P7 stays off (wrangler warns it conflicts with `run_worker_first`); P3 waits.
+- **For the owner:** read the cross-unit and bridge counts in Study health
   before the next growth step (the audit's last section).
 
 ## Voting is open (25 Nov 2026, 21:13 UTC)

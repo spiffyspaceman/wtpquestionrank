@@ -37,10 +37,10 @@ describe("schema on local D1", () => {
     await d.prepare("INSERT INTO admin_audit (at,actor,action,detail_json) VALUES (?,?,?,?)").bind(now, "sub", "x", "{}").run();
   });
 
-  it("creates every table, all twenty-six triggers and both views (0001 to 0010)", async () => {
+  it("creates every table, all thirty-two triggers and both views (0001 to 0013)", async () => {
     const t = await db().prepare("SELECT type, count(*) AS n FROM sqlite_schema WHERE type IN ('table','trigger','view') AND name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite%' AND name <> 'd1_migrations' GROUP BY type").all<{ type: string; n: number }>();
     const by = Object.fromEntries(t.results.map((r) => [r.type, r.n]));
-    expect(by.trigger).toBe(26);
+    expect(by.trigger).toBe(32);
     expect(by.table).toBe(22);
     expect(by.view).toBe(2);
   });

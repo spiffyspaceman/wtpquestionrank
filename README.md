@@ -156,6 +156,8 @@ which carry a Turnstile token; POST needs `Origin: https://PROD_HOST`):
   - CSV of votes, skips, ratings, voters, reasons and corrections (voters: label, role, revoked date, and the email
     address and name of those who signed up by email; `reasons.csv` and `corrections.csv` carry the voters' "Other"
     notes, which go nowhere else but admin and the full backup). The voters CSV and the full backup are the only files that hold an address.
+    `ratings.csv` has `rank` (the site's, at 5 comparisons) and `rank_prereg` (at the pre-registered 10); `votes.csv`
+    and `skips.csv` both have `batch_slice` and `bridge_pair`.
   - **Download full backup:** every table except the caches (`pair_counts`, `rating_snapshots`), `sessions`,
     `attempts` and `voters.code_hash`, read in pages of 1,000 rows and saved as one JSON file. It is the only export
     that holds `batches` and `batch_pairs` (seed, position, pairing reason, issue time).
