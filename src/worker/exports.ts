@@ -1,4 +1,6 @@
 // Round exports. The JSON export is the analysis script's input and must match RoundExport in analysis/analyze.ts.
+import { RATING } from "../rating/config";
+import { ranksOf } from "../rating/rating";
 import { board, POOLS } from "./data";
 import type { RoundRow } from "./env";
 import { toCsv } from "./util";
@@ -78,37 +80,49 @@ export async function exportMeta(db: D1Database, round: RoundRow) {
 }
 
 export async function skipsCsv(db: D1Database, round: RoundRow): Promise<string> {
+  // batch_slice and bridge_pair as in votes.csv (owner decision, 9 Dec 2026; audit P6), so a skipped bridge pair, or a
+  // skip within a narrowed set, can be told apart without the backup.
   const r = await db
     .prepare(
-      `SELECT s.id, s.created_at, u.label, s.voter_id, s.item_lo, s.item_hi, s.is_repeat, s.client_ms, s.batch_pair_id
-         FROM skips s JOIN voters u ON u.id = s.voter_id WHERE s.round_id = ? ORDER BY s.id`,
+      `SELECT s.id, s.created_at, u.label, s.voter_id, s.item_lo, s.item_hi, s.is_repeat, s.client_ms, s.batch_pair_id,
+              b.slice_json AS batch_slice, bp.bridge AS bridge_pair
+         FROM skips s JOIN voters u ON u.id = s.voter_id
+         JOIN batch_pairs bp ON bp.id = s.batch_pair_id JOIN batches b ON b.id = bp.batch_id
+        WHERE s.round_id = ? ORDER BY s.id`,
     )
     .bind(round.id)
     .all<Record<string, unknown>>();
-  const cols = ["id", "created_at", "label", "voter_id", "item_lo", "item_hi", "is_repeat", "client_ms", "batch_pair_id"];
+  const cols = ["id", "created_at", "label", "voter_id", "item_lo", "item_hi", "is_repeat", "client_ms", "batch_pair_id", "batch_slice", "bridge_pair"];
   return toCsv(cols, r.results.map((x) => cols.map((k) => x[k])));
 }
 
-/** Live point ratings for every pool, with the latest snapshot's intervals where one exists. */
+/**
+ * Live point ratings for every pool, with the latest snapshot's intervals where one exists. `rank` is the site's (a
+ * question is ranked at DISPLAY.RANK_SHOWN_AT comparisons); `rank_prereg` ranks only questions with the pre-registered
+ * RATING.MIN_GAMES_RANKED (owner decision, 9 Dec 2026; audit P6). `games` counts comparisons.
+ */
 export async function ratingsCsv(db: D1Database, round: RoundRow): Promise<string> {
   const forPool = await board(db, round);
   const rows: unknown[][] = [];
   for (const pool of POOLS) {
     const b = await forPool(pool);
-    for (const r of b.rows)
+    const prereg = ranksOf(b.rows.map((r) => (r.games >= RATING.MIN_GAMES_RANKED ? r.rating : -Infinity)));
+    b.rows.forEach((r, i) =>
       rows.push([
         pool,
         r.id,
         r.rank ?? "",
+        r.games >= RATING.MIN_GAMES_RANKED ? prereg[i] : "",
         r.rating.toFixed(1),
         r.lo?.toFixed(1) ?? "",
         r.hi?.toFixed(1) ?? "",
         r.games,
         r.wins,
         b.snapshot?.computed_at ?? "",
-      ]);
+      ]),
+    );
   }
-  return toCsv(["pool", "question_id", "rank", "rating", "ci_lo", "ci_hi", "games", "wins", "intervals_as_of"], rows);
+  return toCsv(["pool", "question_id", "rank", "rank_prereg", "rating", "ci_lo", "ci_hi", "games", "wins", "intervals_as_of"], rows);
 }
 
 /**

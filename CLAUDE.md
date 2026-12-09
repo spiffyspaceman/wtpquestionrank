@@ -101,12 +101,15 @@ pre-registered study in `PREREG_Human_vs_LLM.md`. Owner: Sean. Write to him plai
 | 26 Nov | Voting page: more room after the stem and between bullets (`.card .stem`, `.card li`), and the reason pills become an even two-column grid of left-aligned tiles, each with a small box that fills when chosen, on computer and phone. Same labels, order, limit of two and keys. |
 | 9 Dec | **Sign-up throttle** (audit P1): one network may make 20 new-address requests to `/api/join` a day (`MAX_SIGNUPS_PER_DAY`, `signupKey` in `auth.ts`); a new address counts when first typed and again when the sign-up completes, so about ten people. A closed link answering a stranger counts too. Known addresses are not counted. Both throttles count an IPv6 address by its /64 (`network()`). Study health shows new sign-ups by link and day for 14 days, counts only. |
 | 9 Dec | Students keep "Narrow your set" as it is (audit P2 declined): a student's set still brings questions into play for everyone. Watch Study health if growth stalls. |
+| 9 Dec | **The issued record is locked** (audit P4, migration 0013): batches are never deleted and only `ended_at` may change, once; `batch_pairs` never change; a question joins play only if it is in the round's item set. |
+| 9 Dec | **Exports** (audit P6): `skips.csv` gains `batch_slice` and `bridge_pair`; `ratings.csv` gains `rank_prereg` (rank among questions with the pre-registered 10 comparisons) beside `rank` (the site's 5). A bridge pair keeps `reason = 'info'`: the frozen schema allows no other value (P5 dropped); `bridge` marks it. |
+| 9 Dec | **Smart Placement stays off** (audit P7). The owner allowed it only if Cloudflare showed no conflict, and wrangler warns of one: with `run_worker_first: true` every request, pages included, would go to the moved Worker first and asset round trips could grow. Serving pages without the Worker would drop the security headers. The faster pairing standard errors (P3) wait until batch CPU is a problem. |
 
 ## Commands
 
 ```
 npm ci                 # install (.npmrc sets legacy-peer-deps; npm 10 needs it)
-npm test               # 239 tests: rating, analysis, hashes, Worker routes on local D1, end-to-end export
+npm test               # 243 tests: rating, analysis, hashes, Worker routes on local D1, end-to-end export
 npm run typecheck
 npm run build          # typecheck, then pages into dist/ (so the deploy cannot ship a type error)
 npm run test:ui        # browser smoke test, 93 checks on a throwaway database (needs Playwright; not part of npm test or the deploy)

@@ -57,11 +57,13 @@ that" for email sign-up).** On `main` as of 9 Dec 2026, `npm test` passes 224 te
 
 `docs/AUDIT_2026-12-09.md` has the findings. Its fixes were merged to `main` on 9 Dec at the owner's word
 (`b4f39b3`), and Cloudflare's production build succeeded. Since then:
-- **P1, the sign-up throttle,** is built at the owner's word on branch `claude/vibrant-sagan-fjxrxt`: 20 new-address
-  requests per network a day, IPv6 counted by /64, and new sign-ups by link and day in Study health. `npm test`
-  passes 239 tests there. Merging deploys it.
+- **P1, the sign-up throttle,** was built and merged at the owner's word on 9 Dec (`08d226c`; production build
+  succeeded): 20 new-address requests per network a day, IPv6 counted by /64, and new sign-ups by link and day in
+  Study health. `npm test` passes 239 tests.
 - **P2** is declined: students keep "Narrow your set" as it is.
-- **For the owner:** decide P3 to P8 when convenient, and read the cross-unit and bridge counts in Study health
+- **P4 and P6** shipped on 9 Dec (migration 0013 locks the issued record; new export columns). P5 was dropped (the
+  frozen schema forbids the value); P7 stays off (wrangler warns it conflicts with `run_worker_first`); P3 waits.
+- **For the owner:** read the cross-unit and bridge counts in Study health
   before the next growth step (the audit's last section).
 
 ## Voting is open (25 Nov 2026, 21:13 UTC)
