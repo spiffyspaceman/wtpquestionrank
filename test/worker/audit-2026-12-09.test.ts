@@ -175,3 +175,30 @@ describe("item loader checks", () => {
     expect((await load({ item_set: "meta-c", version: 1, items: [q("meta-1"), q("meta-4")] })).status).toBe(200);
   });
 });
+
+describe("paths the audit found untested", () => {
+  beforeEach(() => mockOutbound());
+
+  it("admin lists an item set's questions, in id order, with their text and details", async () => {
+    await openNewRound();
+    const r = await json(admin("/admin/api/item-sets/state-launch-v1/items"));
+    expect(r.items).toHaveLength(items.length);
+    expect(r.items.map((q: { id: string }) => q.id)).toEqual([...items.map((i) => i.id)].sort());
+    expect(Object.keys(r.items[0]).sort()).toEqual(["bullets_json", "cycle", "id", "level", "qnum", "source", "stem", "text_sha256", "unit", "val_id"]);
+    expect((await json(admin("/admin/api/item-sets/no-such-set/items"))).items).toEqual([]);
+  });
+
+  it("a skipped bridge pair is marked as one in skips.csv", async () => {
+    const round = await openNewRound();
+    const v = await voter("judge");
+    // Narrow to one unit, with the bridge pair, then skip every pair of the batch.
+    expect((await call("/api/slice", { cookie: v.cookie, body: { units: [1], levels: ["State"], bridge: true } })).status).toBe(200);
+    const b = await getBatch(v.cookie);
+    for (const p of b.pairs) expect((await call("/api/skip", { cookie: v.cookie, body: { pairId: p.pairId } })).status).toBe(200);
+    const rows = (await (await admin(`/admin/api/rounds/${round}/export/skips.csv`)).text()).trim().split("\r\n").slice(1);
+    expect(rows.length).toBe(b.pairs.length);
+    // One bridge pair per batch when anything outside the set is in play; the rest are from the set.
+    expect(rows.filter((r) => r.endsWith(",1")).length).toBe(1);
+    for (const r of rows) expect(r).toContain('{""units"":[1]');
+  });
+});

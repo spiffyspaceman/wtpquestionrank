@@ -422,7 +422,9 @@ button.switch[aria-checked="true"] .switch-thumb { transform: translateX(18px); 
 .hero { margin: 18px 0 var(--s2); }
 .hero-card {
   display: grid; grid-template-columns: 9rem 1fr; gap: var(--s2) 28px; align-items: start;
-  background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent);
+  /* A rule along the top, not down the side: a 4px side rule marks "your settings" (the set panels), and at night
+     the accent is the same gold, so the top card must not look like one. */
+  background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--accent);
   border-radius: var(--radius);
 }
 /* The rank is the figure that leads; the rating sits under it in small type (owner decision, 25 Nov 2026). */
