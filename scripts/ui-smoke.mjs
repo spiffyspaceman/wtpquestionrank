@@ -311,11 +311,21 @@ try {
   await page.keyboard.press("Enter");
   await page.waitForURL(B + "/start");
   check(true, "Enter on the masthead link goes home instead of voting");
+  // /start fills itself in after /api/me answers, and the web font may still be swapping in: measure the layout only
+  // once the count is shown and the fonts are ready, or the Start button's place depends on timing.
+  await page.waitForSelector("#tallyH:not([hidden])");
+  await page.evaluate(() => document.fonts.ready);
   const back = await page.evaluate(() => ({
     tallyFirst: Boolean(document.querySelector("#startBtn").compareDocumentPosition(document.querySelector("#taskH")) & Node.DOCUMENT_POSITION_FOLLOWING),
     count: document.querySelector("#tallyH").hidden,
   }));
-  const high = await page.evaluate(() => Boolean(document.querySelector("#startBtn").compareDocumentPosition(document.querySelector("#unlockLine")) & Node.DOCUMENT_POSITION_FOLLOWING) && document.querySelector("#startBtn").getBoundingClientRect().top < 260);
+  // Right under the count means: after the count and the "Narrow your set" panel above it (owner decisions, 25 and
+  // 26 Nov 2026), before the unlock line and the guidance, and on the first screen without scrolling. A fixed pixel
+  // bound measured before the page filled in passed by timing alone.
+  const high = await page.evaluate(() => {
+    const btn = document.querySelector("#startBtn");
+    return Boolean(btn.compareDocumentPosition(document.querySelector("#unlockLine")) & Node.DOCUMENT_POSITION_FOLLOWING) && btn.getBoundingClientRect().bottom <= innerHeight;
+  });
   check(back.tallyFirst && !back.count && high, "a returning voter sees the count with Continue right under it");
   await shot("start-returning");
   check((await text("#resumeLine")).includes("8 pairs left"), "home offers the part-done batch (8 pairs left)");
